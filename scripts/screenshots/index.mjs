@@ -15,6 +15,9 @@ const fixture = 'test/vaults/screenshots';
 async function prepareWindow(browser, width, height, css = '') {
     await browser.execute((width, height, css) => {
         window.electron.remote.getCurrentWindow().setSize(width, height);
+        const applyFocusedStyle = () => document.body.classList.add('is-focused');
+        window.addEventListener('focuschange', applyFocusedStyle);
+        applyFocusedStyle();
         const style = document.createElement('style');
         style.textContent = `
             *, *::before, *::after {
@@ -31,22 +34,18 @@ async function prepareWindow(browser, width, height, css = '') {
         outerWidth === width && outerHeight === height && devicePixelRatio === 1, width, height));
 }
 
-// An unfocused window renders dimmed tab titles and inactive selections, and the window
-// can lose focus on a busy machine, so every capture waits until the window owns focus.
-async function focusWindow(browser) {
-    await browser.waitUntil(async () => {
-        await browser.execute(() => {
-            // macOS only hands focus to a window when the app is told to steal it from the frontmost app.
-            window.electron.remote.app.focus({ steal: true });
-            window.electron.remote.getCurrentWindow().focus();
-        });
-        return browser.execute(() => document.hasFocus());
-    }, { timeout: 15000, timeoutMsg: 'The Obsidian window did not take focus for the screenshot' });
-}
-
 async function capture(browser, directory, recordedNote) {
     const shot = async name => {
-        await focusWindow(browser);
+        if (!name.startsWith('settings')) {
+            await browser.waitUntil(() => browser.execute(() => {
+                const count = document.querySelector('.status-bar-item.plugin-word-count');
+                return count?.innerText.replace(/\s+/g, ' ').trim() === '16 words 111 characters';
+            }));
+        }
+        await browser.execute(async () => {
+            await document.fonts.ready;
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        });
         await browser.saveScreenshot(join(directory, name + '.png'));
     };
     const command = name => browser.executeObsidianCommand(pluginId + ':' + name);
@@ -67,14 +66,12 @@ async function capture(browser, directory, recordedNote) {
     await command('start-stop-recording');
     await browser.$('.is-recording').waitForDisplayed();
     await shot('recording');
-    // Give MediaRecorder time to collect audio before exercising the stop and save command.
     await delay(700);
     await command('start-stop-recording');
     await browser.waitUntil(() => browser.executeObsidian(({ app }) =>
         app.vault.getFiles().some(file => file.path.startsWith('Recordings/recording-'))));
     await browser.$('.is-recording').waitForExist({ reverse: true });
 
-    // Show the seeded clip so the demo filename and player duration are fixed.
     await browser.executeObsidian(async ({ app }, note, content) => {
         await app.vault.modify(app.vault.getFileByPath(note), content);
         for (const file of app.vault.getFiles().filter(file => file.path.startsWith('Recordings/recording-'))) {
@@ -89,7 +86,6 @@ async function capture(browser, directory, recordedNote) {
     const picker = browser.$('.modal select');
     await picker.waitForDisplayed();
     assert.deepEqual(await picker.$$('option').map(option => option.getProperty('text')), labels);
-    // Show the options in the renderer because the native popup is outside WebDriver's screenshot.
     await browser.execute(() => {
         const select = document.querySelector('.modal select');
         select.size = select.options.length;
@@ -116,7 +112,6 @@ async function capture(browser, directory, recordedNote) {
     await browser.execute(() => document.activeElement?.blur());
     await shot('settings');
     await multiTrack.click();
-    // Fit the extra track controls in the settings window.
     await browser.execute(() => { document.querySelector('.vertical-tab-content').style.zoom = '0.68'; });
     await browser.waitUntil(() => browser.execute(() => {
         const sources = [...document.querySelectorAll('.vertical-tab-content select')]
@@ -130,7 +125,6 @@ async function capture(browser, directory, recordedNote) {
 
 const temporary = await mkdtemp(join(tmpdir(), 'sdar-screenshots-'));
 try {
-    // Keep the launcher's temporary browser profile under the same cleanup directory.
     process.env.TMPDIR = temporary;
     const vault = join(temporary, 'Demo Vault');
     await cp(fixture, vault, { recursive: true });
@@ -144,7 +138,6 @@ try {
             'wdio:obsidianOptions': {
                 appVersion: version, installerVersion: version, plugins: ['.'], vault, copy: false,
             },
-            // Capture at 1x so Retina and standard displays use the same pixel dimensions.
             'goog:chromeOptions': { args: ['--force-device-scale-factor=1', '--force-color-profile=srgb'] },
         },
     });
