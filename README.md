@@ -56,6 +56,17 @@ Open **Settings > Super Duper Audio Recorder** to configure the plugin. The scre
 - [Settings reference](docs/settings.md)
 - [Troubleshooting](docs/troubleshooting.md)
 
+## Development
+
+Use Node.js 20.19 or later on Node 20, Node.js 22.13 or later on Node 22, or Node.js 24 and newer.
+
+- `npm ci` installs dependencies from the lockfile.
+- `npm run dev` rebuilds the plugin as files change.
+- `npm run build` type-checks the plugin and builds the production bundle.
+- `npm run lint` checks source and test files.
+- `npm run typecheck:test` type-checks the tests.
+- `npm test` runs the unit tests once. Use `npm run test:watch` to rerun them as files change.
+
 ## License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
