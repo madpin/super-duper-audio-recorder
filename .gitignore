@@ -17,9 +17,13 @@ main.js
 
 # obsidian
 data.json
+!/test/vaults/screenshots/.obsidian/plugins/super-duper-audio-recorder/data.json
 
 # Exclude macOS Finder (System Explorer) View States
 .DS_Store
 
 # Unit test coverage
 coverage/
+
+# Obsidian screenshot downloads
+.obsidian-cache/

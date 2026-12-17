@@ -48,7 +48,7 @@ Off by default. Turn it on to see `[AudioRecorder Debug]` messages in Obsidian�
 
 Off by default. With multi-track off, the plugin uses the input saved by **Select Audio Input Device**, or the system’s default input if you haven’t picked one. Turn multi-track on to select inputs per track and see the following settings.
 
-![Multi-track enabled with 2 tracks in Single File mode: Track 1 on the default mic, Track 2 on BlackHole 2ch to capture system audio](images/settings-multitrack.png)
+![Multi-track enabled with 2 tracks in Single File mode: Track 1 on Built-in Microphone and Track 2 on BlackHole 2ch (Virtual)](images/settings-multitrack.png)
 
 ### Maximum tracks
 

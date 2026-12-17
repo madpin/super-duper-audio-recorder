@@ -28,7 +28,7 @@ Route the sound through a virtual audio input. On macOS, send playback to BlackH
 
 Run **Super Duper Audio Recorder: Select Audio Input Device** in the command palette, pick the virtual input, and click **Select** before starting. If multi-track is on, choose it in an **Audio Source for Track** row instead.
 
-![Select audio input device dialog showing a Bluetooth audio input in the dropdown and a Select button](images/select-input-device.png)
+![Select audio input device dialog showing Built-in Microphone, USB Podcast Mic, and BlackHole 2ch (Virtual) in the input list](images/select-input-device.png)
 
 ## Can I use the plugin on mobile?
 

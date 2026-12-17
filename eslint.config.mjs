@@ -4,6 +4,10 @@ import parser from "@typescript-eslint/parser";
 export default [
   { ignores: ["main.js"] },
   {
+    files: ["scripts/screenshots/*.mjs"],
+    rules: { "no-unused-vars": "error", "no-debugger": "error", "prefer-const": "error" },
+  },
+  {
     files: ["**/*.ts"],
     languageOptions: { parser },
     plugins: { "@typescript-eslint": tseslint },

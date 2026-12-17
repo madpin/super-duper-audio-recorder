@@ -6,11 +6,13 @@
   "scripts": {
     "dev": "node esbuild.config.mjs",
     "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
-    "lint": "eslint \"{src,test}/**/*.ts\"",
+    "lint": "eslint \"{src,test}/**/*.ts\" \"scripts/screenshots/*.mjs\"",
     "version": "node version-bump.mjs && git add manifest.json versions.json",
     "typecheck:test": "tsc -p tsconfig.test.json",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "prescreenshots": "npm run build",
+    "screenshots": "node scripts/screenshots/index.mjs"
   },
   "keywords": [],
   "author": "",
@@ -26,7 +28,9 @@
     "tslib": "2.4.0",
     "typescript": "5.9.3",
     "vite": "7.3.8",
-    "vitest": "4.1.12"
+    "vitest": "4.1.12",
+    "wdio-obsidian-service": "3.5.0",
+    "webdriverio": "10.2.0"
   },
   "engines": {
     "node": "^20.19.0 || ^22.13.0 || >=24"
