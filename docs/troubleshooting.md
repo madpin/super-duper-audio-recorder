@@ -38,7 +38,7 @@ The plugin is desktop-only and is unavailable in Obsidian on iOS and Android.
 
 The settings dropdown checks MediaRecorder support for the base MIME type (for example, `audio/webm`). Starting a recording also checks for Opus in the selected container (for example, `audio/webm;codecs=opus`). If that check fails for a non-WAV format, the plugin shows an **Error starting recording** notice. Try another offered format.
 
-For `wav`, the plugin captures WebM/Opus if supported and lets MediaRecorder choose its default MIME type otherwise. **Single File** converts the captured audio to WAV when the mix succeeds. See [Output mode](settings.md#output-mode) for how separate files are written.
+For `wav`, the plugin captures WebM/Opus if supported and lets MediaRecorder choose its default MIME type otherwise. **Single File** converts the captured audio to WAV when the mix succeeds. Separate files use their capture container extension. See [Output mode](settings.md#output-mode).
 
 ## Where do I report a problem?
 

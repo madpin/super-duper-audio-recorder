@@ -56,8 +56,8 @@ The default is **2**. The slider accepts whole numbers from **1 to 8** and contr
 
 ### Output mode
 
-- **Single File** (default) decodes and mixes the captured tracks in memory into a stereo WAV. The chosen **Recording format** controls capture. It can differ from the final WAV. If decoding or mixing fails, the plugin tries to save the captured tracks separately.
-- **Multiple Files** saves one file for each track that captured audio, using the chosen format as the extension. This path writes the recorded bytes directly. With `wav` selected, those bytes can still be WebM/Opus or the platform’s default recording container.
+- **Single File** (default) decodes and mixes the captured tracks in memory into a stereo WAV. The chosen **Recording format** controls capture. It can differ from the final WAV. If decoding or mixing fails, the plugin tries to save the captured tracks separately using their capture container extensions.
+- **Multiple Files** saves each track that captured audio directly, using its capture container extension. With `wav` selected, the extension can be `.webm` or another extension such as `.m4a` if the platform reports MP4.
 
 The saved output mode also applies with multi-track off, when the dropdown is hidden.
 

@@ -47,6 +47,21 @@ it('falls back to separate files in capture order when decoding fails', async ()
     expect(h.ports.insertFileLinks).toHaveBeenCalledWith(h.paths());
 });
 
+it.each([
+    ['audio/ogg;codecs=opus', 'ogg'],
+    ['audio/mp4', 'm4a'],
+    ['', 'webm'],
+])('uses capture MIME type "%s" to name raw files saved with WAV selected', async (mimeType, extension) => {
+    const h = setup({ recordingFormat: 'wav', outputMode: 'multiple' });
+    h.ports.isTypeSupported.mockReturnValue(false);
+    await h.session.toggleRecording();
+    h.recorders[0].mimeType = mimeType;
+    h.recorders[0].emit('raw');
+    await h.session.toggleRecording();
+    expect(h.paths().map(h.audio)).toEqual(['raw']);
+    expect(h.paths()[0]).toMatch(new RegExp(`\\.${extension}$`));
+});
+
 it('pauses and resumes every recorder and can stop while paused', async () => {
     const h = setup(multi);
     h.session.togglePauseResume();
