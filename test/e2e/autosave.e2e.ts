@@ -6,7 +6,7 @@ describe('Rolling autosave', () => {
     it('grows one WebM per track in place and removes both after the final save', async () => {
         await prepare({ ...twoInputs, autoSaveInterval: 0.05 });
         await start();
-        await browser.waitUntil(async () => (await files()).length === 2, { timeout: 25000 });
+        await browser.waitUntil(async () => (await files()).length === 2, { timeout: 15000, timeoutMsg: 'Expected two autosave files' });
         const first = await files();
         assert.match(first[0].path, /^Recordings\/session-track-1-BuiltinMicrophone-.+-autosave\.webm$/);
         assert.match(first[1].path, /^Recordings\/session-track-2-BlackHole2chVirtual-.+-autosave\.webm$/);
@@ -15,7 +15,7 @@ describe('Rolling autosave', () => {
             const next = await files();
             return next.length === 2 && next.every((file, i) =>
                 file.path === first[i].path && file.size > first[i].size);
-        }, { timeout: 25000 });
+        }, { timeout: 15000, timeoutMsg: 'Expected both autosave files to grow in place' });
         await stop();
         const final = await files();
         assert.equal(final.length, 2);
