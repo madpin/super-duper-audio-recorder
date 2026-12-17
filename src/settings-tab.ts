@@ -1,6 +1,5 @@
 import { App, PluginSettingTab, Setting, TFolder, Vault, DropdownComponent } from 'obsidian';
 import AudioRecorderPlugin from './main';
-import { AudioRecorderSettings, DEFAULT_SETTINGS } from './settings';
 
 export class AudioRecorderSettingTab extends PluginSettingTab {
     plugin: AudioRecorderPlugin;
@@ -37,8 +36,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
         containerEl.empty();
 
         new Setting(containerEl)
-            .setName('Audio recorder plus')
-            .setDesc('Configure the settings for the Audio Recorder Plus plugin.')
+            .setName('Super Duper audio recorder')
             .setHeading();
 
         const supportedFormats = await this.getSupportedFormats();
