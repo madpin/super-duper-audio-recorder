@@ -10,9 +10,12 @@ export async function installMedia(browser: WebdriverIO.Browser) {
         navigator.mediaDevices.enumerateDevices = async () => inputs;
         navigator.mediaDevices.getUserMedia = async constraints => {
             const audio = constraints?.audio;
-            const deviceId = typeof audio === 'object' && audio.deviceId;
-            const device = (typeof deviceId === 'object' && 'exact' in deviceId && deviceId.exact) || inputs[0].deviceId;
-            if (!inputs.some(input => input.deviceId === device)) throw Error('Unknown fixture input: ' + device);
+            const requested = typeof audio === 'object' ? audio.deviceId : undefined;
+            const constraint = typeof requested === 'string' || Array.isArray(requested) ? { exact: requested } : requested;
+            // Plain, array, and exact ids must name a known input. An unknown ideal id falls back to the first input.
+            const exact = ([] as string[]).concat(constraint?.exact ?? []);
+            const unknown = exact.find(id => !inputs.some(input => input.deviceId === id));
+            if (unknown) throw Error('Unknown fixture input: ' + unknown);
             const context = new AudioContext({ sinkId: { type: 'none' } } as AudioContextOptions);
             const destination = context.createMediaStreamDestination();
             const tone = context.createOscillator();
