@@ -63,9 +63,13 @@ Use Node.js 20.19 or later on Node 20, Node.js 22.13 or later on Node 22, or Nod
 - `npm ci` installs dependencies from the lockfile.
 - `npm run dev` rebuilds the plugin as files change.
 - `npm run build` type-checks the plugin and builds the production bundle.
-- `npm run lint` checks source and test files.
+- `npm run lint` checks source, tests, and screenshot scripts.
 - `npm run typecheck:test` type-checks the tests.
 - `npm test` runs the unit tests once. Use `npm run test:watch` to rerun them as files change.
+
+### Screenshots
+
+Run `npm run screenshots` on macOS to build the plugin and regenerate the six images in `docs/images/` with the demo vault. The screenshot tooling requires Node.js 22.23.4+, 24.22.1+, or 26.12.1+ on those release lines. Commit the macOS images. The separate pull request job uploads Linux screenshots as an artifact only.
 
 ## License
 
