@@ -6,20 +6,40 @@ import { bufferToWave } from './wav-exporter';
 enum RecordingStatus {
 	Idle,
 	Recording,
-	Paused
+	Paused,
+	Saving
+}
+
+interface RecordedTrack {
+	deviceId: string;
+	chunks: Blob[];
+}
+
+interface RecordingTrack extends RecordedTrack {
+	recorder: MediaRecorder;
+	stopped: Promise<void>;
+	size: number;
+}
+
+interface RecordingSegment {
+	deviceIds: string[];
+	format: string;
+	mimeType: string | undefined;
+	streams: { deviceId: string; stream: MediaStream }[];
+	tracks: RecordingTrack[];
 }
 
 class AudioRecorderPlugin extends Plugin {
 	settings: AudioRecorderSettings;
-	private recorders: MediaRecorder[] = [];
-	private audioChunks: Blob[][] = [];
+	private recording: RecordingSegment | null = null;
+	private opening: RecordingSegment | null = null;
+	private pendingSave: Promise<void> = Promise.resolve();
+	private unloading = false;
 	private statusBarItem: HTMLElement | null = null;
 	private recordingStatus: RecordingStatus = RecordingStatus.Idle;
 	private autoSaveTimer: number | null = null;
 	private splitTimer: number | null = null;
-	private recordingStartTime = 0;
-	private currentRecordingSize: number[] = [];
-	private readonly MAX_FILE_SIZE = 500 * 1024 * 1024; // 500MB threshold for automatic split
+	private readonly MAX_FILE_SIZE = 500 * 1024 * 1024;
 
 	async onload() {
 		await this.loadSettings();
@@ -30,12 +50,17 @@ class AudioRecorderPlugin extends Plugin {
 	}
 
 	onunload() {
-		this.stopTimers();
-		this.updateStatusBar();
+		this.unloading = true;
+		this.statusBarItem = null;
+		void this.stopRecording(false);
 	}
 
 	async loadSettings() {
-		this.settings = Object.assign(getDefaultSettings(), await this.loadData());
+		const saved: Partial<AudioRecorderSettings> & Record<string, unknown> = (await this.loadData()) ?? {};
+		for (const key of ['bitrate', 'startStopHotkey', 'pauseHotkey', 'resumeHotkey', 'useSourceNamesForTracks']) {
+			delete saved[key];
+		}
+		this.settings = Object.assign(getDefaultSettings(), saved);
 	}
 
 	async saveSettings() {
@@ -83,6 +108,10 @@ class AudioRecorderPlugin extends Plugin {
 				this.statusBarItem.setText('Recording paused 🎙️');
 				this.statusBarItem.addClass('is-recording');
 				break;
+			case RecordingStatus.Saving:
+				this.statusBarItem.setText('Saving recording…');
+				this.statusBarItem.removeClass('is-recording');
+				break;
 			case RecordingStatus.Idle:
 			default:
 				this.statusBarItem.setText('');
@@ -92,57 +121,84 @@ class AudioRecorderPlugin extends Plugin {
 	}
 
 	private async toggleRecording() {
-		if (this.recordingStatus === RecordingStatus.Idle) {
-			await this.startRecording();
-		} else {
+		if (this.recording) {
 			await this.stopRecording();
+		} else {
+			await this.startRecording();
 		}
 	}
 
 	private async startRecording() {
+		if (this.unloading) return;
+		if (this.recordingStatus === RecordingStatus.Saving) {
+			new Notice('Wait for the previous recording to finish saving');
+			return;
+		}
+		if (this.opening) return;
+
 		try {
-			const mimeType = `audio/${this.settings.recordingFormat};codecs=opus`;
-			const isWav = this.settings.recordingFormat === 'wav';
-
-			// If WAV, we might need a different mimeType for MediaRecorder if supported,
-			// or just use default and convert at the end.
-			// Actually, MediaRecorder usually doesn't support 'audio/wav' directly.
-			// We'll record as webm/ogg and convert to WAV if requested at the end.
-			const actualMimeType = isWav ? 'audio/webm;codecs=opus' : mimeType;
-
-			if (!isWav && !MediaRecorder.isTypeSupported(actualMimeType)) {
-				throw new Error(`The format ${actualMimeType} is not supported in this browser.`);
+			const format = this.settings.recordingFormat;
+			const mimeType = format === 'wav' ? 'audio/webm;codecs=opus' : `audio/${format};codecs=opus`;
+			const supported = MediaRecorder.isTypeSupported(mimeType);
+			if (format !== 'wav' && !supported) {
+				throw new Error(`The format ${mimeType} is not supported in this browser.`);
 			}
 
-			const streams = await this.getAudioStreams();
-			this.recorders = streams.map(stream => new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported(actualMimeType) ? actualMimeType : undefined }));
-			this.audioChunks = this.recorders.map(() => []);
-			this.currentRecordingSize = this.recorders.map(() => 0);
-
-			this.recorders.forEach((recorder, index) => {
-				recorder.ondataavailable = (event) => {
-					if (event.data.size > 0) {
-						this.audioChunks[index].push(event.data);
-						this.currentRecordingSize[index] += event.data.size;
-
-						// Automatic split if file gets too large
-						if (this.currentRecordingSize[index] > this.MAX_FILE_SIZE) {
-							this.log(`File size threshold reached (${this.currentRecordingSize[index]} bytes). Triggering automatic split.`);
-							this.splitRecording();
-						}
-					}
-				};
-				recorder.start(10000); // Collect data every 10 seconds for better data safety
-			});
-
+			const segment = await this.openRecording(format, supported ? mimeType : undefined);
+			if (!segment || this.recording !== segment) return;
 			this.recordingStatus = RecordingStatus.Recording;
-			this.recordingStartTime = Date.now();
 			this.updateStatusBar();
 			this.startTimers();
 			new Notice('Recording started');
 		} catch (error) {
 			new Notice(`Error starting recording: ${error.message}`);
 			this.log(`Error in startRecording: ${error}`, true);
+		}
+	}
+
+	private async openRecording(format: string, mimeType: string | undefined, previous?: RecordingSegment) {
+		const segment: RecordingSegment = { format, mimeType, deviceIds: [], streams: [], tracks: [] };
+		this.opening = segment;
+		try {
+			segment.deviceIds = previous?.deviceIds ?? await this.getRecordingDeviceIds();
+			for (const deviceId of segment.deviceIds) {
+				if (this.opening !== segment) return;
+				const stream = await this.getAudioStream(deviceId);
+				segment.streams.push({ deviceId, stream });
+			}
+			if (this.opening !== segment || (previous && this.recordingStatus !== RecordingStatus.Recording)) return;
+
+			for (const { deviceId, stream } of segment.streams) {
+				const recorder = new MediaRecorder(stream, { mimeType });
+				const stopped = new Promise<void>(resolve => {
+					recorder.addEventListener('stop', () => resolve(), { once: true });
+				});
+				const track: RecordingTrack = { deviceId, chunks: [], recorder, stopped, size: 0 };
+				segment.tracks.push(track);
+				recorder.ondataavailable = ({ data }) => {
+					if (data.size === 0) return;
+					track.chunks.push(data);
+					track.size += data.size;
+					if (track.size > this.MAX_FILE_SIZE && this.recording === segment) {
+						void this.splitRecording();
+					}
+				};
+				recorder.onerror = () => {
+					if (this.recording !== segment) return;
+					new Notice('Recording error. Saving captured audio');
+					void this.stopRecording(false);
+				};
+				recorder.start(10000);
+			}
+
+			this.recording = segment;
+			if (previous) this.finishRecording(previous);
+			return segment;
+		} catch (error) {
+			if (this.opening === segment) throw error;
+		} finally {
+			if (this.opening === segment) this.opening = null;
+			if (this.recording !== segment) this.releaseRecording(segment);
 		}
 	}
 
@@ -173,56 +229,111 @@ class AudioRecorderPlugin extends Plugin {
 	}
 
 	private async splitRecording() {
-		this.log('Splitting recording...');
-		await this.stopRecording(false);
-		await this.startRecording();
+		const previous = this.recording;
+		if (!previous || this.opening || this.recordingStatus !== RecordingStatus.Recording) return;
+
+		try {
+			this.log('Splitting recording...');
+			const segment = await this.openRecording(previous.format, previous.mimeType, previous);
+			if (segment && this.recording === segment) this.startTimers();
+		} catch (error) {
+			new Notice(`Error splitting recording: ${error.message}`);
+			this.log(`Error in splitRecording: ${error}`, true);
+		}
 	}
 
 	private async stopRecording(showNotice = true) {
-		try {
-			this.stopTimers();
-			await Promise.all(this.recorders.map(recorder => {
-				return new Promise<void>((resolve) => {
-					if (recorder.state === 'inactive') {
-						resolve();
-					} else {
-						recorder.addEventListener('stop', () => resolve(), { once: true });
-						recorder.stop();
-					}
-				});
-			}));
+		this.stopTimers();
+		if (this.opening) {
+			const opening = this.opening;
+			this.opening = null;
+			this.releaseRecording(opening);
+		}
 
-			this.recordingStatus = RecordingStatus.Idle;
+		const segment = this.recording;
+		if (!segment) return;
+		this.recording = null;
+		this.recordingStatus = RecordingStatus.Saving;
+		try {
+			this.finishRecording(segment);
 			this.updateStatusBar();
 			if (showNotice) new Notice('Recording stopped');
-
-			await this.saveRecording();
-		} catch (error) {
-			new Notice(`Error stopping recording: ${error.message}`);
-			this.log(`Error in stopRecording: ${error}`, true);
+			await this.pendingSave;
+		} finally {
+			this.recordingStatus = RecordingStatus.Idle;
+			this.updateStatusBar();
 		}
+	}
+
+	private releaseRecording(segment: RecordingSegment): Promise<void>[] {
+		try {
+			return segment.tracks.map(({ recorder, stopped }) => {
+				try {
+					if (recorder.state !== 'inactive') recorder.stop();
+					return stopped;
+				} catch (error) {
+					this.log(`Error stopping recorder: ${error}`, true);
+					return Promise.resolve();
+				}
+			});
+		} finally {
+			for (const { stream } of segment.streams.splice(0)) {
+				stream.getTracks().forEach(track => track.stop());
+			}
+		}
+	}
+
+	private finishRecording(segment: RecordingSegment) {
+		const stops = this.releaseRecording(segment);
+		// The final dataavailable event arrives before the stop event.
+		const tracks = Promise.all(stops).then(() => segment.tracks.map(({ deviceId, chunks }) => ({
+			deviceId,
+			chunks: chunks.slice()
+		})));
+		this.pendingSave = this.pendingSave.then(async () => {
+			await this.saveRecording(false, await tracks, segment.format);
+		}).catch(error => {
+			this.log(`Error saving recording: ${error}`, true);
+			new Notice(`Error saving recording: ${error.message}`);
+		});
 	}
 
 	private togglePauseResume() {
-		if (this.recordingStatus === RecordingStatus.Recording) {
-			this.recorders.forEach(recorder => recorder.pause());
-			this.recordingStatus = RecordingStatus.Paused;
-			new Notice('Recording paused');
-		} else if (this.recordingStatus === RecordingStatus.Paused) {
-			this.recorders.forEach(recorder => recorder.resume());
-			this.recordingStatus = RecordingStatus.Recording;
-			new Notice('Recording resumed');
-		} else {
+		const segment = this.recording;
+		if (!segment) {
 			new Notice('No active recording to pause or resume');
+			return;
 		}
-		this.updateStatusBar();
+
+		try {
+			if (this.recordingStatus === RecordingStatus.Recording) {
+				segment.tracks.forEach(({ recorder }) => recorder.pause());
+				this.recordingStatus = RecordingStatus.Paused;
+				new Notice('Recording paused');
+			} else {
+				segment.tracks.forEach(({ recorder }) => recorder.resume());
+				this.recordingStatus = RecordingStatus.Recording;
+				new Notice('Recording resumed');
+			}
+			this.updateStatusBar();
+		} catch (error) {
+			new Notice(`Error changing recording state: ${error.message}`);
+			void this.stopRecording(false);
+		}
 	}
 
-	private async getAudioStreams(): Promise<MediaStream[]> {
-		const streamPromises = this.settings.enableMultiTrack
-			? Object.values(this.settings.trackAudioSources).map((deviceId: string) => this.getAudioStream(deviceId))
-			: [this.getAudioStream(this.settings.audioDeviceId)];
-		return Promise.all(streamPromises);
+	private async getRecordingDeviceIds(): Promise<string[]> {
+		if (!this.settings.enableMultiTrack) return [this.settings.audioDeviceId];
+
+		const devices = await this.getAudioInputDevices();
+		const available = new Set(devices.map(device => device.deviceId));
+		const selected: string[] = [];
+		for (let number = 1; number <= this.settings.maxTracks; number++) {
+			const deviceId = this.settings.trackAudioSources[number];
+			if (deviceId && available.has(deviceId)) selected.push(deviceId);
+		}
+		if (!selected.length) throw new Error('Select at least one available audio input in the multi-track settings');
+		return selected;
 	}
 
 	private async getAudioStream(deviceId?: string): Promise<MediaStream> {
@@ -239,24 +350,28 @@ class AudioRecorderPlugin extends Plugin {
 		return devices.filter(device => device.kind === 'audioinput');
 	}
 
-	private async saveRecording(isAutoSave = false) {
+	private async saveRecording(
+		isAutoSave = false,
+		tracks: RecordedTrack[] = this.recording?.tracks.map(({ deviceId, chunks }) => ({ deviceId, chunks: chunks.slice() })) ?? [],
+		format = this.recording?.format ?? this.settings.recordingFormat
+	) {
 		const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
 		const suffix = isAutoSave ? '-autosave' : '';
 		const fileLinks: string[] = [];
 
 		if (this.settings.outputMode === 'single' && !isAutoSave) {
 			try {
-				const mergedAudio = await this.mergeAudioTracks();
+				const mergedAudio = await this.mergeAudioTracks(tracks, format);
 				const fileName = `${this.settings.filePrefix}-combined-${timestamp}${suffix}.wav`;
 				const filePath = await this.saveAudioFile(mergedAudio, fileName);
 				if (filePath) fileLinks.push(filePath);
 			} catch (e) {
 				this.log(`Failed to merge tracks: ${e}`, true);
 				// Fallback to saving separate tracks if merge fails
-				await this.saveTracksSeparately(timestamp, suffix, fileLinks);
+				await this.saveTracksSeparately(tracks, format, timestamp, suffix, fileLinks);
 			}
 		} else {
-			await this.saveTracksSeparately(timestamp, suffix, fileLinks);
+			await this.saveTracksSeparately(tracks, format, timestamp, suffix, fileLinks);
 		}
 
 		if (fileLinks.length > 0 && !isAutoSave) {
@@ -267,28 +382,35 @@ class AudioRecorderPlugin extends Plugin {
 		}
 	}
 
-	private async saveTracksSeparately(timestamp: string, suffix: string, fileLinks: string[]) {
-		for (let i = 0; i < this.audioChunks.length; i++) {
-			const chunks = this.audioChunks[i];
+	private async saveTracksSeparately(tracks: RecordedTrack[], format: string, timestamp: string, suffix: string, fileLinks: string[]) {
+		let trackNumber = 0;
+		for (const { deviceId, chunks } of tracks) {
 			if (chunks.length === 0) continue;
 
-			const audioBlob = new Blob(chunks, { type: `audio/${this.settings.recordingFormat}` });
-			const sourceName = await this.getAudioSourceName(this.settings.trackAudioSources[i + 1]);
-			const fileName = `${this.settings.filePrefix}-${sourceName}-${timestamp}${suffix}.${this.settings.recordingFormat}`;
+			const audioBlob = new Blob(chunks, { type: `audio/${format}` });
+			const sourceName = await this.getAudioSourceName(deviceId);
+			const trackName = suffix === '' && tracks.length > 1 ? `track-${++trackNumber}-${sourceName}` : sourceName;
+			const fileName = `${this.settings.filePrefix}-${trackName}-${timestamp}${suffix}.${format}`;
 			const filePath = await this.saveAudioFile(audioBlob, fileName);
 			if (filePath) fileLinks.push(filePath);
 		}
 	}
 
-	private async mergeAudioTracks(): Promise<Blob> {
+	private async mergeAudioTracks(tracks: RecordedTrack[], format: string): Promise<Blob> {
 		const audioWindow = window as Window & { webkitAudioContext?: typeof AudioContext };
 		const audioContext = new (window.AudioContext || audioWindow.webkitAudioContext)();
-		const buffers = await Promise.all(this.audioChunks.map(async (chunks) => {
-			if (chunks.length === 0) return null;
-			const blob = new Blob(chunks, { type: `audio/${this.settings.recordingFormat}` });
-			const arrayBuffer = await blob.arrayBuffer();
-			return audioContext.decodeAudioData(arrayBuffer);
-		}));
+		const sampleRate = audioContext.sampleRate;
+		let buffers: (AudioBuffer | null)[];
+		try {
+			buffers = await Promise.all(tracks.map(async ({ chunks }) => {
+				if (chunks.length === 0) return null;
+				const blob = new Blob(chunks, { type: `audio/${format}` });
+				const arrayBuffer = await blob.arrayBuffer();
+				return audioContext.decodeAudioData(arrayBuffer);
+			}));
+		} finally {
+			await audioContext.close();
+		}
 
 		const validBuffers = buffers.filter((buffer): buffer is AudioBuffer => buffer !== null);
 		if (validBuffers.length === 0) {
@@ -296,7 +418,7 @@ class AudioRecorderPlugin extends Plugin {
 		}
 
 		const longestDuration = Math.max(...validBuffers.map(buffer => buffer.duration));
-		const offlineContext = new OfflineAudioContext(2, Math.ceil(audioContext.sampleRate * longestDuration), audioContext.sampleRate);
+		const offlineContext = new OfflineAudioContext(2, Math.ceil(sampleRate * longestDuration), sampleRate);
 
 		validBuffers.forEach(buffer => {
 			const source = offlineContext.createBufferSource();
@@ -309,6 +431,19 @@ class AudioRecorderPlugin extends Plugin {
 		return bufferToWave(renderedBuffer, renderedBuffer.length);
 	}
 
+	private async ensureSaveFolder(folder: string) {
+		let path = '';
+		for (const part of folder.split('/').filter(Boolean)) {
+			path = path ? `${path}/${part}` : part;
+			if (await this.app.vault.adapter.exists(path)) continue;
+			try {
+				await this.app.vault.createFolder(path);
+			} catch (error) {
+				if (!(await this.app.vault.adapter.exists(path))) throw error;
+			}
+		}
+	}
+
 	private async saveAudioFile(audioBlob: Blob, fileName: string): Promise<string | null> {
 		if (audioBlob.size === 0) {
 			this.log(`Skipping empty file: ${fileName}`);
@@ -317,8 +452,10 @@ class AudioRecorderPlugin extends Plugin {
 
 		try {
 			const arrayBuffer = await audioBlob.arrayBuffer();
+			const folder = normalizePath(this.settings.saveFolder);
+			await this.ensureSaveFolder(folder);
 			let sanitizedFileName = fileName.replace(/[\\\\/:*?"<>|]/g, '-');
-			let filePath = normalizePath(this.settings.saveFolder + '/' + sanitizedFileName);
+			let filePath = normalizePath(folder + '/' + sanitizedFileName);
 
 			let counter = 1;
 			while (await this.app.vault.adapter.exists(filePath)) {
@@ -326,7 +463,7 @@ class AudioRecorderPlugin extends Plugin {
 				const ext = parts.pop();
 				const name = parts.join('.');
 				sanitizedFileName = `${name}_${counter}.${ext}`;
-				filePath = normalizePath(this.settings.saveFolder + '/' + sanitizedFileName);
+				filePath = normalizePath(folder + '/' + sanitizedFileName);
 				counter++;
 			}
 
@@ -348,9 +485,14 @@ class AudioRecorderPlugin extends Plugin {
 	}
 
 	private async getAudioSourceName(deviceId: string): Promise<string> {
-		const devices = await this.getAudioInputDevices();
-		const device = devices.find(d => d.deviceId === deviceId);
-		return device ? device.label.replace(/[^a-zA-Z0-9]/g, '') || `Device${deviceId}` : 'DefaultDevice';
+		try {
+			const devices = await this.getAudioInputDevices();
+			const device = devices.find(d => d.deviceId === deviceId);
+			return device ? device.label.replace(/[^a-zA-Z0-9]/g, '') || `Device${deviceId}` : 'DefaultDevice';
+		} catch (error) {
+			this.log(`Error looking up audio source: ${error}`, true);
+			return 'DefaultDevice';
+		}
 	}
 
 	private async showDeviceSelectionModal() {
