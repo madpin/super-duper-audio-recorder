@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { browser } from '@wdio/globals';
-import { files, noteText, prepare, start, stop, twoInputs } from './helpers';
+import { files, noteText, prepare, start, stop, twoInputs, waitStatus } from './helpers';
 
 async function readHeader(path: string) {
     const bytes = await browser.executeObsidian(async ({ app }, path) => {
@@ -11,6 +11,26 @@ async function readHeader(path: string) {
 }
 
 describe('Recording into a note', () => {
+    it('saves the recording and clears the status when the input ends', async () => {
+        await prepare();
+        await browser.execute(() => {
+            const getUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+            navigator.mediaDevices.getUserMedia = async constraints => {
+                const stream = await getUserMedia(constraints);
+                const [track] = stream.getAudioTracks();
+                window.addEventListener('end-test-input', () => MediaStreamTrack.prototype.stop.call(track), { once: true });
+                return stream;
+            };
+        });
+        await start();
+        await browser.execute(() => { window.dispatchEvent(new Event('end-test-input')); });
+        await waitStatus('', false);
+        const recordings = await files();
+        assert.equal(recordings.length, 1);
+        assert.equal((await readHeader(recordings[0].path)).readUInt32BE(), 0x1a45dfa3);
+        assert.equal(await noteText(), `Before ![[${recordings[0].path}]]\nafter\n`);
+    });
+
     it('saves one WebM and inserts its embed at the cursor', async () => {
         await prepare();
         await start();
