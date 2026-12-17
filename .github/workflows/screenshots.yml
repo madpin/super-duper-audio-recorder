@@ -5,6 +5,7 @@ on:
     paths:
       - 'src/**'
       - 'scripts/**'
+      - 'test/support/**'
       - 'test/vaults/**'
       - 'package.json'
       - 'package-lock.json'

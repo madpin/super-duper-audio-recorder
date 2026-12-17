@@ -8,7 +8,7 @@ export default [
     rules: { "no-unused-vars": "error", "no-debugger": "error", "prefer-const": "error" },
   },
   {
-    files: ["**/*.ts"],
+    files: ["**/*.{ts,mts}"],
     languageOptions: { parser },
     plugins: { "@typescript-eslint": tseslint },
     // Preserve the checks from the previous ESLint and TypeScript presets.

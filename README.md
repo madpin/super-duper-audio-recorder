@@ -65,7 +65,12 @@ Use Node.js 20.19 or later on Node 20, Node.js 22.13 or later on Node 22, or Nod
 - `npm run build` type-checks the plugin and builds the production bundle.
 - `npm run lint` checks source, tests, and screenshot scripts.
 - `npm run typecheck:test` type-checks the tests.
-- `npm test` runs the unit tests once. Use `npm run test:watch` to rerun them as files change.
+
+### Testing
+
+Run `npm test` for the Vitest unit tests. They run without Obsidian. Use `npm run test:watch` to rerun them as files change.
+
+Run `npm run test:e2e` to build the plugin and test it in the real Obsidian app. The first run downloads Obsidian 1.15.1 into `.obsidian-cache`. With the download cached, allow about a minute. The tests use a disposable vault and synthetic microphones, so they need no microphone hardware or permissions. Use the same Node.js versions as the screenshot tooling below. On headless Linux, run under Xvfb with a window manager as in the e2e workflow.
 
 ### Screenshots
 
