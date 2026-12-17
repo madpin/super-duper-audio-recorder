@@ -2,6 +2,17 @@ name: Screenshots
 
 on:
   pull_request:
+    paths:
+      - 'src/**'
+      - 'scripts/**'
+      - 'test/vaults/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'esbuild.config.mjs'
+      - 'manifest.json'
+      - 'styles.css'
+      - '.github/workflows/screenshots.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
