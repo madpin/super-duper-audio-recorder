@@ -1,0 +1,46 @@
+name: End-to-end tests
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: .obsidian-cache
+          key: obsidian-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('wdio.conf.mts', 'package-lock.json') }}
+      - name: Install virtual display
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y xvfb herbstluftwm fonts-liberation
+      - name: Run end-to-end tests
+        run: |
+          xvfb-run -a -s '-screen 0 1440x1000x24 +extension GLX -noreset' bash -ec '
+            herbstluftwm &
+            for attempt in {1..50}; do
+              if herbstclient floating on; then break; fi
+              sleep 0.1
+            done
+            herbstclient rule class=Obsidian floating=on
+            npm run test:e2e
+          '
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-results
+          path: wdio-results/
+          if-no-files-found: warn

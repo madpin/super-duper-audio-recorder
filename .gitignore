@@ -27,3 +27,5 @@ coverage/
 
 # Obsidian screenshot downloads
 .obsidian-cache/
+
+wdio-results/

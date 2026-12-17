@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startWdioSession } from 'wdio-obsidian-service';
-import { installMedia, labels } from './media.mjs';
+import { installMedia, labels } from '../../test/support/media.mts';
 
 const version = '1.15.1';
 const pluginId = 'super-duper-audio-recorder';
