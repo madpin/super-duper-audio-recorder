@@ -8,7 +8,9 @@
     "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
     "lint": "eslint \"{src,test}/**/*.ts\"",
     "version": "node version-bump.mjs && git add manifest.json versions.json",
-    "typecheck:test": "tsc -p tsconfig.test.json"
+    "typecheck:test": "tsc -p tsconfig.test.json",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "keywords": [],
   "author": "",
@@ -22,7 +24,9 @@
     "eslint": "10.17.0",
     "obsidian": "1.16.0",
     "tslib": "2.4.0",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vitest": "4.1.12"
   },
   "engines": {
     "node": "^20.19.0 || ^22.13.0 || >=24"
