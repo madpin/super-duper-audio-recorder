@@ -121,7 +121,7 @@ class AudioRecorderPlugin extends Plugin {
 	}
 
 	private async toggleRecording() {
-		if (this.recording) {
+		if (this.recording || this.opening) {
 			await this.stopRecording();
 		} else {
 			await this.startRecording();
@@ -180,7 +180,7 @@ class AudioRecorderPlugin extends Plugin {
 					track.chunks.push(data);
 					track.size += data.size;
 					if (track.size > this.MAX_FILE_SIZE && this.recording === segment) {
-						void this.splitRecording();
+						void this.splitRecording(true);
 					}
 				};
 				recorder.onerror = () => {
@@ -228,7 +228,7 @@ class AudioRecorderPlugin extends Plugin {
 		await this.saveRecording(true);
 	}
 
-	private async splitRecording() {
+	private async splitRecording(sizeLimitReached = false) {
 		const previous = this.recording;
 		if (!previous || this.opening || this.recordingStatus !== RecordingStatus.Recording) return;
 
@@ -237,8 +237,13 @@ class AudioRecorderPlugin extends Plugin {
 			const segment = await this.openRecording(previous.format, previous.mimeType, previous);
 			if (segment && this.recording === segment) this.startTimers();
 		} catch (error) {
-			new Notice(`Error splitting recording: ${error.message}`);
 			this.log(`Error in splitRecording: ${error}`, true);
+			if (sizeLimitReached && this.recording === previous) {
+				new Notice(`Could not split recording at the file size limit. Saving captured audio: ${error.message}`);
+				await this.stopRecording(false);
+			} else {
+				new Notice(`Error splitting recording: ${error.message}`);
+			}
 		}
 	}
 
@@ -375,7 +380,7 @@ class AudioRecorderPlugin extends Plugin {
 		}
 
 		if (fileLinks.length > 0 && !isAutoSave) {
-			this.insertFileLinks(fileLinks);
+			if (!this.unloading) this.insertFileLinks(fileLinks);
 			new Notice(`Saved ${fileLinks.length} audio file(s)`);
 		} else if (fileLinks.length === 0 && !isAutoSave) {
 			new Notice('No audio data recorded');
