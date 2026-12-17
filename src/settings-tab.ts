@@ -114,7 +114,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 
         new Setting(containerEl)
             .setName('Auto-save interval')
-            .setDesc('Automatically save a backup of the recording every X minutes. Set to 0 to disable.')
+            .setDesc('Update one backup file per track at this interval in minutes. Set to 0 to disable.')
             .addText(text => text
                 .setPlaceholder('Minutes')
                 .setValue(this.plugin.settings.autoSaveInterval.toString())
