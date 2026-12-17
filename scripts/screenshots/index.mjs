@@ -10,11 +10,14 @@ import { installMedia, labels } from '../../test/support/media.mts';
 const version = '1.15.1';
 const pluginId = 'super-duper-audio-recorder';
 const note = 'Weekly sync.md';
+const expectedWordCount = '16 words 111 characters';
 const fixture = 'test/vaults/screenshots';
 
 async function prepareWindow(browser, width, height, css = '') {
     await browser.execute((width, height, css) => {
         window.electron.remote.getCurrentWindow().setSize(width, height);
+        // Unfocused windows render dimmed tab titles and inactive selections. Mark the body focused
+        // and reapply on focuschange so captures are independent of OS window focus.
         const applyFocusedStyle = () => document.body.classList.add('is-focused');
         window.addEventListener('focuschange', applyFocusedStyle);
         applyFocusedStyle();
@@ -37,10 +40,13 @@ async function prepareWindow(browser, width, height, css = '') {
 async function capture(browser, directory, recordedNote) {
     const shot = async name => {
         if (!name.startsWith('settings')) {
-            await browser.waitUntil(() => browser.execute(() => {
+            await browser.waitUntil(() => browser.execute(expected => {
                 const count = document.querySelector('.status-bar-item.plugin-word-count');
-                return count?.innerText.replace(/\s+/g, ' ').trim() === '16 words 111 characters';
-            }));
+                return count?.innerText.replace(/\s+/g, ' ').trim() === expected;
+            }, expectedWordCount), {
+                timeout: 15000,
+                timeoutMsg: `The status bar did not show "${expectedWordCount}" before capturing ${name}`,
+            });
         }
         await browser.execute(async () => {
             await document.fonts.ready;
@@ -66,12 +72,14 @@ async function capture(browser, directory, recordedNote) {
     await command('start-stop-recording');
     await browser.$('.is-recording').waitForDisplayed();
     await shot('recording');
+    // Give MediaRecorder time to collect audio before exercising the stop and save command.
     await delay(700);
     await command('start-stop-recording');
     await browser.waitUntil(() => browser.executeObsidian(({ app }) =>
         app.vault.getFiles().some(file => file.path.startsWith('Recordings/recording-'))));
     await browser.$('.is-recording').waitForExist({ reverse: true });
 
+    // Show the seeded clip so the demo filename and player duration are fixed.
     await browser.executeObsidian(async ({ app }, note, content) => {
         await app.vault.modify(app.vault.getFileByPath(note), content);
         for (const file of app.vault.getFiles().filter(file => file.path.startsWith('Recordings/recording-'))) {
@@ -86,6 +94,7 @@ async function capture(browser, directory, recordedNote) {
     const picker = browser.$('.modal select');
     await picker.waitForDisplayed();
     assert.deepEqual(await picker.$$('option').map(option => option.getProperty('text')), labels);
+    // Show the options in the renderer because the native popup is outside WebDriver's screenshot.
     await browser.execute(() => {
         const select = document.querySelector('.modal select');
         select.size = select.options.length;
@@ -112,6 +121,7 @@ async function capture(browser, directory, recordedNote) {
     await browser.execute(() => document.activeElement?.blur());
     await shot('settings');
     await multiTrack.click();
+    // Fit the extra track controls in the settings window.
     await browser.execute(() => { document.querySelector('.vertical-tab-content').style.zoom = '0.68'; });
     await browser.waitUntil(() => browser.execute(() => {
         const sources = [...document.querySelectorAll('.vertical-tab-content select')]
@@ -125,6 +135,7 @@ async function capture(browser, directory, recordedNote) {
 
 const temporary = await mkdtemp(join(tmpdir(), 'sdar-screenshots-'));
 try {
+    // Keep the launcher's temporary browser profile under the same cleanup directory.
     process.env.TMPDIR = temporary;
     const vault = join(temporary, 'Demo Vault');
     await cp(fixture, vault, { recursive: true });
@@ -138,6 +149,7 @@ try {
             'wdio:obsidianOptions': {
                 appVersion: version, installerVersion: version, plugins: ['.'], vault, copy: false,
             },
+            // Capture at 1x so Retina and standard displays use the same pixel dimensions.
             'goog:chromeOptions': { args: ['--force-device-scale-factor=1', '--force-color-profile=srgb'] },
         },
     });
