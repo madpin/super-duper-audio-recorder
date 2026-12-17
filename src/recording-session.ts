@@ -182,24 +182,27 @@ export class RecordingSession<File extends { path: string }> {
 		const vault = this.ports.vault;
 		for (const [index, track] of segment.tracks.entries()) {
 			const chunkCount = track.chunks.length;
-			if (chunkCount === (track.autosave?.chunkCount ?? 0)) continue;
+			const checkpoint = track.autosave;
+			if (chunkCount === 0) continue;
 
 			try {
+				if (chunkCount === checkpoint?.chunkCount && vault.isCurrent(checkpoint.file)) continue;
 				const mimeType = track.chunks[0].type || track.recorder.mimeType;
 				const blob = new Blob(track.chunks, { type: mimeType });
 				const data = await blob.arrayBuffer();
-				let file = track.autosave?.file;
-				if (file) {
-					if (!vault.isCurrent(file)) {
-						throw new Error(`Autosave file is missing at ${file.path}`);
-					}
+				let file = checkpoint?.file;
+				if (file && vault.isCurrent(file)) {
 					await vault.modifyBinary(file, data);
+				} else if (file) {
+					const separator = file.path.lastIndexOf('/');
+					const folder = separator === -1 ? '' : file.path.slice(0, separator);
+					file = await vault.createAudioFile(folder, file.path.slice(separator + 1), data);
 				} else {
 					const extension = mimeType.split(';')[0].split('/')[1]?.trim().toLowerCase().replace(/^x-/, '');
 					if (!extension) throw new Error('Could not determine the recording container');
 					const sourceName = await this.getAudioSourceName(track.deviceId);
 					const fileName = `${this.settings.filePrefix}-track-${index + 1}-${sourceName}-${segment.timestamp}-autosave.${extension}`;
-					file = await this.ports.vault.createAudioFile(this.settings.saveFolder, fileName, data);
+					file = await vault.createAudioFile(this.settings.saveFolder, fileName, data);
 				}
 				track.autosave = { file, chunkCount };
 			} catch (error) {
@@ -309,7 +312,8 @@ export class RecordingSession<File extends { path: string }> {
 	}
 
 	private noticeKeptAutosaves(segment: RecordingSegment<File>) {
-		const paths = segment.tracks.map(track => track.autosave?.file.path).filter(Boolean);
+		const paths = segment.tracks.flatMap(({ autosave }) =>
+			autosave && this.ports.vault.isCurrent(autosave.file) ? [autosave.file.path] : []);
 		if (paths.length > 0) this.ports.notice(`Final save incomplete. Autosave copies kept at ${paths.join(', ')}`);
 	}
 
