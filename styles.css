@@ -13,6 +13,8 @@ If your plugin does not need CSS, delete this file.
 }
 
 .sdar-recording-ribbon.sdar-ribbon-recording {
+    --icon-color: var(--color-red);
+    --icon-color-hover: var(--color-red);
     color: var(--color-red);
 }
 
