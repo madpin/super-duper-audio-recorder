@@ -48,7 +48,7 @@ Off by default. Turn it on to see `[AudioRecorder Debug]` messages in Obsidian�
 
 Off by default. With multi-track off, the plugin uses the input saved by **Select Audio Input Device**, or the system’s default input if you haven’t picked one. Turn multi-track on to select inputs per track and see the following settings.
 
-![Multi-track enabled, with Maximum tracks set to 2 and Output mode set to Single File](images/settings-multitrack.png)
+![Multi-track enabled with 2 tracks in Single File mode: Track 1 on the default mic, Track 2 on BlackHole 2ch to capture system audio](images/settings-multitrack.png)
 
 ### Maximum tracks
 
@@ -63,4 +63,4 @@ The saved output mode also applies with multi-track off, when the dropdown is hi
 
 ### Audio Source for Track N
 
-Scroll below **Output mode** for **Audio Source for Track 1**, **Audio Source for Track 2**, and so on. Each row lists the audio inputs Obsidian can see. An unlabeled input appears as `Audio Device <deviceId>`. No sources are configured by default. Choose at least one available input to start recording. The plugin skips rows without an available saved input.
+Scroll below **Output mode** for **Audio Source for Track 1**, **Audio Source for Track 2**, and so on. Each row lists the audio inputs Obsidian can see. An unlabeled input appears as `Audio Device <deviceId>`. No sources are configured by default. Choose at least one available input to start recording. The plugin skips rows without an available saved input. In the screenshot above, Track 1 is the microphone and Track 2 is BlackHole, a virtual input that carries system audio (see [How do I record system audio or another app?](troubleshooting.md#how-do-i-record-system-audio-or-another-app)).
