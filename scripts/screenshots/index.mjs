@@ -10,11 +10,17 @@ import { installMedia, labels } from '../../test/support/media.mts';
 const version = '1.15.1';
 const pluginId = 'super-duper-audio-recorder';
 const note = 'Weekly sync.md';
+const expectedWordCount = '16 words 111 characters';
 const fixture = 'test/vaults/screenshots';
 
 async function prepareWindow(browser, width, height, css = '') {
     await browser.execute((width, height, css) => {
         window.electron.remote.getCurrentWindow().setSize(width, height);
+        // Unfocused windows render dimmed tab titles and inactive selections. Mark the body focused
+        // and reapply on focuschange so captures are independent of OS window focus.
+        const applyFocusedStyle = () => document.body.classList.add('is-focused');
+        window.addEventListener('focuschange', applyFocusedStyle);
+        applyFocusedStyle();
         const style = document.createElement('style');
         style.textContent = `
             *, *::before, *::after {
@@ -31,22 +37,21 @@ async function prepareWindow(browser, width, height, css = '') {
         outerWidth === width && outerHeight === height && devicePixelRatio === 1, width, height));
 }
 
-// An unfocused window renders dimmed tab titles and inactive selections, and the window
-// can lose focus on a busy machine, so every capture waits until the window owns focus.
-async function focusWindow(browser) {
-    await browser.waitUntil(async () => {
-        await browser.execute(() => {
-            // macOS only hands focus to a window when the app is told to steal it from the frontmost app.
-            window.electron.remote.app.focus({ steal: true });
-            window.electron.remote.getCurrentWindow().focus();
-        });
-        return browser.execute(() => document.hasFocus());
-    }, { timeout: 15000, timeoutMsg: 'The Obsidian window did not take focus for the screenshot' });
-}
-
 async function capture(browser, directory, recordedNote) {
     const shot = async name => {
-        await focusWindow(browser);
+        if (!name.startsWith('settings')) {
+            await browser.waitUntil(() => browser.execute(expected => {
+                const count = document.querySelector('.status-bar-item.plugin-word-count');
+                return count?.innerText.replace(/\s+/g, ' ').trim() === expected;
+            }, expectedWordCount), {
+                timeout: 15000,
+                timeoutMsg: `The status bar did not show "${expectedWordCount}" before capturing ${name}`,
+            });
+        }
+        await browser.execute(async () => {
+            await document.fonts.ready;
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        });
         await browser.saveScreenshot(join(directory, name + '.png'));
     };
     const command = name => browser.executeObsidianCommand(pluginId + ':' + name);
