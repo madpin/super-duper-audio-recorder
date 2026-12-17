@@ -1,4 +1,4 @@
-import { App, MarkdownView, Modal, normalizePath, Notice, Plugin, Setting } from 'obsidian';
+import { App, MarkdownView, Modal, normalizePath, Notice, Plugin, Setting, TFile } from 'obsidian';
 import { AudioRecorderSettingTab } from './settings-tab';
 import { AudioRecorderSettings, getDefaultSettings } from './settings';
 import { bufferToWave } from './wav-exporter';
@@ -19,6 +19,7 @@ interface RecordingTrack extends RecordedTrack {
 	recorder: MediaRecorder;
 	stopped: Promise<void>;
 	size: number;
+	autosave?: { file: TFile; chunkCount: number };
 }
 
 interface RecordingSegment {
@@ -27,6 +28,8 @@ interface RecordingSegment {
 	mimeType: string | undefined;
 	streams: { deviceId: string; stream: MediaStream }[];
 	tracks: RecordingTrack[];
+	timestamp: string;
+	autosaveErrorShown?: boolean;
 }
 
 class AudioRecorderPlugin extends Plugin {
@@ -34,6 +37,7 @@ class AudioRecorderPlugin extends Plugin {
 	private recording: RecordingSegment | null = null;
 	private opening: RecordingSegment | null = null;
 	private pendingSave: Promise<void> = Promise.resolve();
+	private activeAutosave: { segment: RecordingSegment; write: Promise<void> } | null = null;
 	private unloading = false;
 	private statusBarItem: HTMLElement | null = null;
 	private recordingStatus: RecordingStatus = RecordingStatus.Idle;
@@ -157,7 +161,8 @@ class AudioRecorderPlugin extends Plugin {
 	}
 
 	private async openRecording(format: string, mimeType: string | undefined, previous?: RecordingSegment) {
-		const segment: RecordingSegment = { format, mimeType, deviceIds: [], streams: [], tracks: [] };
+		const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+		const segment: RecordingSegment = { format, mimeType, deviceIds: [], streams: [], tracks: [], timestamp };
 		this.opening = segment;
 		try {
 			segment.deviceIds = previous?.deviceIds ?? await this.getRecordingDeviceIds();
@@ -224,8 +229,50 @@ class AudioRecorderPlugin extends Plugin {
 	}
 
 	private async autoSave() {
-		this.log('Performing auto-save...');
-		await this.saveRecording(true);
+		const segment = this.recording;
+		if (!segment || this.activeAutosave) return;
+
+		const write = this.writeAutosaves(segment);
+		this.activeAutosave = { segment, write };
+		try {
+			await write;
+		} finally {
+			this.activeAutosave = null;
+		}
+	}
+
+	private async writeAutosaves(segment: RecordingSegment) {
+		const vault = this.app.vault;
+		for (const [index, track] of segment.tracks.entries()) {
+			const chunkCount = track.chunks.length;
+			if (chunkCount === (track.autosave?.chunkCount ?? 0)) continue;
+
+			try {
+				const mimeType = track.chunks[0].type || track.recorder.mimeType;
+				const blob = new Blob(track.chunks, { type: mimeType });
+				const data = await blob.arrayBuffer();
+				let file = track.autosave?.file;
+				if (file) {
+					if (vault.getAbstractFileByPath(file.path) !== file) {
+						throw new Error(`Autosave file is missing at ${file.path}`);
+					}
+					await vault.modifyBinary(file, data);
+				} else {
+					const extension = mimeType.split(';')[0].split('/')[1]?.trim().toLowerCase().replace(/^x-/, '');
+					if (!extension) throw new Error('Could not determine the recording container');
+					const sourceName = await this.getAudioSourceName(track.deviceId);
+					const fileName = `${this.settings.filePrefix}-track-${index + 1}-${sourceName}-${segment.timestamp}-autosave.${extension}`;
+					file = await this.createAudioFile(fileName, data);
+				}
+				track.autosave = { file, chunkCount };
+			} catch (error) {
+				this.log(`Error writing autosave for track ${index + 1}: ${error}`, true);
+				if (!segment.autosaveErrorShown) {
+					segment.autosaveErrorShown = true;
+					new Notice(`Error writing recording autosave: ${error.message}`);
+				}
+			}
+		}
 	}
 
 	private async splitRecording(sizeLimitReached = false) {
@@ -295,12 +342,49 @@ class AudioRecorderPlugin extends Plugin {
 			deviceId,
 			chunks: chunks.slice()
 		})));
+		const autosave = this.activeAutosave?.segment === segment ? this.activeAutosave.write : undefined;
 		this.pendingSave = this.pendingSave.then(async () => {
-			await this.saveRecording(false, await tracks, segment.format);
+			// A tick may still be creating an autosave when the segment stops.
+			await autosave;
+			const { fileLinks, complete } = await this.saveRecording(await tracks, segment.format).catch(error => {
+				this.noticeKeptAutosaves(segment);
+				throw error;
+			});
+			if (complete) {
+				await this.deleteAutosaves(segment);
+			} else {
+				this.noticeKeptAutosaves(segment);
+			}
+			if (fileLinks.length > 0) {
+				if (!this.unloading) this.insertFileLinks(fileLinks);
+				new Notice(`Saved ${fileLinks.length} audio file(s)`);
+			} else if (complete) {
+				new Notice('No audio data recorded');
+			}
 		}).catch(error => {
 			this.log(`Error saving recording: ${error}`, true);
 			new Notice(`Error saving recording: ${error.message}`);
 		});
+	}
+
+	private noticeKeptAutosaves(segment: RecordingSegment) {
+		const paths = segment.tracks.map(track => track.autosave?.file.path).filter(Boolean);
+		if (paths.length > 0) new Notice(`Final save incomplete. Autosave copies kept at ${paths.join(', ')}`);
+	}
+
+	private async deleteAutosaves(segment: RecordingSegment) {
+		const vault = this.app.vault;
+		for (const track of segment.tracks) {
+			const file = track.autosave?.file;
+			if (!file) continue;
+			try {
+				if (vault.getAbstractFileByPath(file.path) === file) await vault.delete(file);
+				delete track.autosave;
+			} catch (error) {
+				this.log(`Error deleting autosave ${file.path}: ${error}`, true);
+				new Notice(`Could not delete autosave at ${file.path}: ${error.message}`);
+			}
+		}
 	}
 
 	private togglePauseResume() {
@@ -355,50 +439,37 @@ class AudioRecorderPlugin extends Plugin {
 		return devices.filter(device => device.kind === 'audioinput');
 	}
 
-	private async saveRecording(
-		isAutoSave = false,
-		tracks: RecordedTrack[] = this.recording?.tracks.map(({ deviceId, chunks }) => ({ deviceId, chunks: chunks.slice() })) ?? [],
-		format = this.recording?.format ?? this.settings.recordingFormat
-	) {
+	private async saveRecording(tracks: RecordedTrack[], format: string) {
 		const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-		const suffix = isAutoSave ? '-autosave' : '';
-		const fileLinks: string[] = [];
+		const tracksWithAudio = tracks.filter(({ chunks }) => chunks.some(chunk => chunk.size > 0));
+		if (tracksWithAudio.length === 0) return { fileLinks: [], complete: true };
 
-		if (this.settings.outputMode === 'single' && !isAutoSave) {
+		if (this.settings.outputMode === 'single') {
 			try {
-				const mergedAudio = await this.mergeAudioTracks(tracks, format);
-				const fileName = `${this.settings.filePrefix}-combined-${timestamp}${suffix}.wav`;
+				const mergedAudio = await this.mergeAudioTracks(tracksWithAudio, format);
+				const fileName = `${this.settings.filePrefix}-combined-${timestamp}.wav`;
 				const filePath = await this.saveAudioFile(mergedAudio, fileName);
-				if (filePath) fileLinks.push(filePath);
-			} catch (e) {
-				this.log(`Failed to merge tracks: ${e}`, true);
-				// Fallback to saving separate tracks if merge fails
-				await this.saveTracksSeparately(tracks, format, timestamp, suffix, fileLinks);
+				return { fileLinks: filePath ? [filePath] : [], complete: filePath !== null };
+			} catch (error) {
+				this.log(`Failed to merge tracks: ${error}`, true);
 			}
-		} else {
-			await this.saveTracksSeparately(tracks, format, timestamp, suffix, fileLinks);
 		}
 
-		if (fileLinks.length > 0 && !isAutoSave) {
-			if (!this.unloading) this.insertFileLinks(fileLinks);
-			new Notice(`Saved ${fileLinks.length} audio file(s)`);
-		} else if (fileLinks.length === 0 && !isAutoSave) {
-			new Notice('No audio data recorded');
-		}
+		const fileLinks = await this.saveTracksSeparately(tracksWithAudio, format, timestamp, tracks.length > 1);
+		return { fileLinks, complete: fileLinks.length === tracksWithAudio.length };
 	}
 
-	private async saveTracksSeparately(tracks: RecordedTrack[], format: string, timestamp: string, suffix: string, fileLinks: string[]) {
-		let trackNumber = 0;
-		for (const { deviceId, chunks } of tracks) {
-			if (chunks.length === 0) continue;
-
+	private async saveTracksSeparately(tracks: RecordedTrack[], format: string, timestamp: string, multiTrack: boolean) {
+		const fileLinks: string[] = [];
+		for (const [index, { deviceId, chunks }] of tracks.entries()) {
 			const audioBlob = new Blob(chunks, { type: `audio/${format}` });
 			const sourceName = await this.getAudioSourceName(deviceId);
-			const trackName = suffix === '' && tracks.length > 1 ? `track-${++trackNumber}-${sourceName}` : sourceName;
-			const fileName = `${this.settings.filePrefix}-${trackName}-${timestamp}${suffix}.${format}`;
+			const trackName = multiTrack ? `track-${index + 1}-${sourceName}` : sourceName;
+			const fileName = `${this.settings.filePrefix}-${trackName}-${timestamp}.${format}`;
 			const filePath = await this.saveAudioFile(audioBlob, fileName);
 			if (filePath) fileLinks.push(filePath);
 		}
+		return fileLinks;
 	}
 
 	private async mergeAudioTracks(tracks: RecordedTrack[], format: string): Promise<Blob> {
@@ -457,28 +528,31 @@ class AudioRecorderPlugin extends Plugin {
 
 		try {
 			const arrayBuffer = await audioBlob.arrayBuffer();
-			const folder = normalizePath(this.settings.saveFolder);
-			await this.ensureSaveFolder(folder);
-			let sanitizedFileName = fileName.replace(/[\\\\/:*?"<>|]/g, '-');
-			let filePath = normalizePath(folder + '/' + sanitizedFileName);
-
-			let counter = 1;
-			while (await this.app.vault.adapter.exists(filePath)) {
-				const parts = sanitizedFileName.split('.');
-				const ext = parts.pop();
-				const name = parts.join('.');
-				sanitizedFileName = `${name}_${counter}.${ext}`;
-				filePath = normalizePath(folder + '/' + sanitizedFileName);
-				counter++;
-			}
-
-			await this.app.vault.createBinary(filePath, arrayBuffer);
-			return filePath;
+			return (await this.createAudioFile(fileName, arrayBuffer)).path;
 		} catch (error) {
 			this.log(`Error saving audio file ${fileName}: ${error}`, true);
 			new Notice(`Error saving recording: ${error.message}`);
 			return null;
 		}
+	}
+
+	private async createAudioFile(fileName: string, arrayBuffer: ArrayBuffer) {
+		const folder = normalizePath(this.settings.saveFolder);
+		await this.ensureSaveFolder(folder);
+		let sanitizedFileName = fileName.replace(/[\\\\/:*?"<>|]/g, '-');
+		let filePath = normalizePath(folder + '/' + sanitizedFileName);
+
+		let counter = 1;
+		while (await this.app.vault.adapter.exists(filePath)) {
+			const parts = sanitizedFileName.split('.');
+			const ext = parts.pop();
+			const name = parts.join('.');
+			sanitizedFileName = `${name}_${counter}.${ext}`;
+			filePath = normalizePath(folder + '/' + sanitizedFileName);
+			counter++;
+		}
+
+		return this.app.vault.createBinary(filePath, arrayBuffer);
 	}
 
 	private insertFileLinks(fileLinks: string[]) {
