@@ -88,6 +88,7 @@ it('uses the recent note when the explorer is active and only warns about other 
     expect(modal.text).toContain('Delete "Audio/clip.wav"?');
     expect(modal.text).toContain('Other.md');
     expect(modal.text).not.toContain('Open.md');
+    expect(modal.text).toContain('Embeds of this recording in "Open.md" will be removed.');
     await confirm();
     expect(trash).toHaveBeenCalledOnce();
     expect(editor.transaction).toHaveBeenCalledOnce();

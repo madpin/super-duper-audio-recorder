@@ -115,7 +115,20 @@ export function registerRecordingMenus(app: App, register: (event: EventRef) => 
 		if (deleting.has(file) || !canDelete(file)) return;
 		const note = info?.file;
 		menu.addItem(item => item.setTitle('Delete recording').setIcon('trash-2').onClick(() => {
-			new DeleteRecordingModal(app, file, otherLinkingNotes(app.metadataCache.resolvedLinks, file.path, note?.path), async () => {
+			const currentEditor = () => note && info?.file === note && info.editor === editor ? editor : undefined;
+			// Obsidian may stop resolving these paths as soon as the file is trashed.
+			const embedPaths = () => {
+				const paths = new Set<string>();
+				const source = currentEditor();
+				if (source && note) {
+					for (const { path } of embeds(source.getValue().split('\n')).flat()) {
+						if (app.metadataCache.getFirstLinkpathDest(path, note.path) === file) paths.add(path);
+					}
+				}
+				return paths;
+			};
+			const editedNote = embedPaths().size ? note?.path : undefined;
+			new DeleteRecordingModal(app, file, otherLinkingNotes(app.metadataCache.resolvedLinks, file.path, note?.path), editedNote, async () => {
 				if (deleting.has(file) || !canDelete(file)) {
 					new Notice('This recording is no longer available for deletion');
 					return;
@@ -123,15 +136,7 @@ export function registerRecordingMenus(app: App, register: (event: EventRef) => 
 				deleting.add(file);
 				let deleted = false;
 				try {
-					const currentEditor = () => note && info?.file === note && info.editor === editor ? editor : undefined;
-					// Obsidian may stop resolving these paths as soon as the file is trashed.
-					const paths = new Set<string>();
-					const source = currentEditor();
-					if (source && note) {
-						for (const { path } of embeds(source.getValue().split('\n')).flat()) {
-							if (app.metadataCache.getFirstLinkpathDest(path, note.path) === file) paths.add(path);
-						}
-					}
+					const paths = embedPaths();
 					if (await app.fileManager.trashFile(file) === false) throw new Error('The file could not be moved or deleted');
 					deleted = true;
 					const target = currentEditor();
@@ -165,13 +170,14 @@ export function registerRecordingMenus(app: App, register: (event: EventRef) => 
 }
 
 class DeleteRecordingModal extends Modal {
-	constructor(app: App, private file: TFile, private notes: string[], private confirm: () => Promise<void>) {
+	constructor(app: App, private file: TFile, private notes: string[], private editedNote: string | undefined, private confirm: () => Promise<void>) {
 		super(app);
 	}
 
 	onOpen() {
 		this.setTitle('Delete recording');
 		this.contentEl.createEl('p', { text: `Delete "${this.file.path}"?` });
+		if (this.editedNote) this.contentEl.createEl('p', { text: `Embeds of this recording in "${this.editedNote}" will be removed.` });
 		if (this.notes.length) {
 			this.contentEl.createEl('p', { text: 'These notes also link to this recording and will keep their links.' });
 			const list = this.contentEl.createEl('ul');
