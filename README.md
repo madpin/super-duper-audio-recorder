@@ -30,7 +30,7 @@ Click the microphone icon again to stop. The status bar shows **Saving recording
 
 ![Weekly sync note after stopping, with a 45-second audio player below its Recording heading](docs/images/note-with-recording.png)
 
-Choose **Delete recording** from an audio file's context menu or from the editor context menu with the cursor inside its embed. Obsidian uses your deleted-files setting and removes matching embeds from the active note.
+Choose **Delete recording** from an audio file's context menu in the file explorer, or from the editor context menu with the cursor inside a `![[...]]` embed. A confirmation lists the other notes that link to the file. Obsidian moves the file according to your deleted-files setting, and matching embeds are removed from the active note. A recording that is still being recorded or saved cannot be deleted.
 
 ### Command palette
 
