@@ -8,6 +8,12 @@ export default defineConfig({
         },
     },
     test: {
+        coverage: {
+            provider: 'v8',
+            include: ['src/recording-session.ts', 'src/adapters.ts'],
+            thresholds: { perFile: true, statements: 88, branches: 83, functions: 92, lines: 88 },
+            reporter: ['text', 'json-summary'],
+        },
         environment: 'node',
         include: ['test/unit/*.test.ts'],
     },
