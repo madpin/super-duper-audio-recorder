@@ -23,8 +23,7 @@ it.skip('known: kept-autosave notice lists only surviving files', async () => {
     expect(h.ports.notice).toHaveBeenCalledWith(`Final save incomplete. Autosave copies kept at ${kept.path}`);
 });
 
-// src/recording-session.ts:380 — use the captured container extension for unconverted chunks.
-it.skip('known: WAV merge fallback names raw recordings for their capture container', async () => {
+it('known: WAV merge fallback names raw recordings for their capture container', async () => {
     const h = setup({ outputMode: 'single', recordingFormat: 'wav' });
     h.ports.mergeAudioTracks.mockRejectedValue(new Error('decode failed'));
     await h.session.toggleRecording();
@@ -49,8 +48,7 @@ it.skip('known: size limit reached during a failed timed split stops and saves',
     expect(h.paths().map(h.audio)).toEqual(['full']);
 });
 
-// src/recording-session.ts:356 — preserve capture indices when filtering empty tracks.
-it.skip('known: a silent earlier track preserves later track numbers', async () => {
+it('known: a silent earlier track preserves later track numbers', async () => {
     const h = setup(multi);
     await h.session.toggleRecording();
     h.recorders[1].emit('right');

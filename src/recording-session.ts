@@ -9,6 +9,11 @@ interface RecordingTrack<File> extends RecordedTrack {
 	autosave?: { file: File; chunkCount: number };
 }
 
+interface FinalTrack extends RecordedTrack {
+	number: number;
+	mimeType: string;
+}
+
 interface RecordingSegment<File> {
 	deviceIds: string[];
 	format: string;
@@ -264,9 +269,11 @@ export class RecordingSession<File extends { path: string }> {
 	private finishRecording(segment: RecordingSegment<File>) {
 		const stops = this.releaseRecording(segment);
 		// The final dataavailable event arrives before the stop event.
-		const tracks = Promise.all(stops).then(() => segment.tracks.map(({ deviceId, chunks }) => ({
+		const tracks = Promise.all(stops).then(() => segment.tracks.map(({ deviceId, chunks, recorder }, index) => ({
 			deviceId,
-			chunks: chunks.slice()
+			chunks: chunks.slice(),
+			number: index + 1,
+			mimeType: chunks[0]?.type || recorder.mimeType
 		})));
 		const autosave = this.activeAutosave?.segment === segment ? this.activeAutosave.write : undefined;
 		this.pendingSave = this.pendingSave.then(async () => {
@@ -351,7 +358,7 @@ export class RecordingSession<File extends { path: string }> {
 		return selected;
 	}
 
-	private async saveRecording(tracks: RecordedTrack[], format: string) {
+	private async saveRecording(tracks: FinalTrack[], format: string) {
 		const timestamp = this.ports.clock.now().toISOString().replace(/[:.]/g, "-");
 		const tracksWithAudio = tracks.filter(({ chunks }) => chunks.some(chunk => chunk.size > 0));
 		if (tracksWithAudio.length === 0) return { fileLinks: [], complete: true };
@@ -371,13 +378,15 @@ export class RecordingSession<File extends { path: string }> {
 		return { fileLinks, complete: fileLinks.length === tracksWithAudio.length };
 	}
 
-	private async saveTracksSeparately(tracks: RecordedTrack[], format: string, timestamp: string, multiTrack: boolean) {
+	private async saveTracksSeparately(tracks: FinalTrack[], format: string, timestamp: string, multiTrack: boolean) {
 		const fileLinks: string[] = [];
-		for (const [index, { deviceId, chunks }] of tracks.entries()) {
-			const audioBlob = new Blob(chunks, { type: `audio/${format}` });
+		for (const { deviceId, chunks, number, mimeType } of tracks) {
+			const container = mimeType.split(';')[0].trim().toLowerCase().match(/^audio\/(webm|ogg|mp4|wav)$/)?.[1];
+			const extension = container === 'mp4' ? 'm4a' : container ?? (format === 'wav' ? 'webm' : format);
+			const audioBlob = new Blob(chunks, { type: mimeType });
 			const sourceName = await this.getAudioSourceName(deviceId);
-			const trackName = multiTrack ? `track-${index + 1}-${sourceName}` : sourceName;
-			const fileName = `${this.settings.filePrefix}-${trackName}-${timestamp}.${format}`;
+			const trackName = multiTrack ? `track-${number}-${sourceName}` : sourceName;
+			const fileName = `${this.settings.filePrefix}-${trackName}-${timestamp}.${extension}`;
 			const filePath = await this.saveAudioFile(audioBlob, fileName);
 			if (filePath) fileLinks.push(filePath);
 		}
