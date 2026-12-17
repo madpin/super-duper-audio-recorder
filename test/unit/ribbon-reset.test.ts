@@ -11,14 +11,16 @@ afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 async function load(portOverrides: Record<string, unknown> = {}) {
     const h = setup();
     vi.spyOn(adapters, 'createRecordingPorts').mockImplementation((_app, updateStatus) => ({ ...h.ports, ...portOverrides, updateStatus }));
-    const plugin = new AudioRecorderPlugin({} as App, {} as PluginManifest);
+    const app = { workspace: { on: vi.fn() } } as unknown as App;
+    const plugin = new AudioRecorderPlugin(app, {} as PluginManifest);
     const commands = new Map<string, () => Promise<void>>();
     const bar = { setText: vi.fn(), addClass: vi.fn(), removeClass: vi.fn() };
     let click: () => unknown = () => undefined;
     const ribbon = { setAttribute: vi.fn(), addClass: vi.fn(), removeClass: vi.fn() };
     Object.assign(plugin, {
+        app,
         addCommand: ({ id, callback }: { id: string; callback: () => Promise<void> }) => commands.set(id, callback),
-        addRibbonIcon: (_icon: string, _label: string, callback: () => unknown) => { click = callback; return ribbon; }, addSettingTab: vi.fn(), addStatusBarItem: () => bar,
+        addRibbonIcon: (_icon: string, _label: string, callback: () => unknown) => { click = callback; return ribbon; }, addSettingTab: vi.fn(), registerEvent: vi.fn(), addStatusBarItem: () => bar,
     });
     await plugin.onload();
     return { plugin, ribbon, h, click: () => click(), toggle: commands.get('start-stop-recording') as () => Promise<void> };

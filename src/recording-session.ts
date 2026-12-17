@@ -30,6 +30,7 @@ interface RecordingSegment<File> {
 export class RecordingSession<File extends { path: string }> {
 	private recording: RecordingSegment<File> | null = null;
 	private opening: RecordingSegment<File> | null = null;
+	private readonly finishing = new Set<RecordingSegment<File>>();
 	private pendingSave: Promise<void> = Promise.resolve();
 	private activeAutosave: { segment: RecordingSegment<File>; write: Promise<void> } | null = null;
 	private unloading = false;
@@ -45,6 +46,12 @@ export class RecordingSession<File extends { path: string }> {
 
 	private get settings() {
 		return this.getSettings();
+	}
+
+	isFileBusy(file: File): boolean {
+		if (this.ports.vault.isCreating(file.path)) return true;
+		const segments = [...this.finishing, this.recording];
+		return segments.some(segment => segment?.tracks.some(track => track.autosave?.file === file));
 	}
 
 	unload() {
@@ -276,6 +283,7 @@ export class RecordingSession<File extends { path: string }> {
 	}
 
 	private finishRecording(segment: RecordingSegment<File>) {
+		this.finishing.add(segment);
 		const stops = this.releaseRecording(segment);
 		// The final dataavailable event arrives before the stop event.
 		const tracks = Promise.all(stops).then(() => segment.tracks.map(({ deviceId, chunks, recorder }, index) => ({
@@ -306,6 +314,8 @@ export class RecordingSession<File extends { path: string }> {
 		}).catch(error => {
 			this.log(`Error saving recording: ${error}`, true);
 			this.ports.notice(`Error saving recording: ${error.message}`);
+		}).finally(() => {
+			this.finishing.delete(segment);
 		});
 	}
 

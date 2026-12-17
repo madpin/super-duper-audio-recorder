@@ -24,6 +24,7 @@ export interface RecordingPorts<File extends { path: string }> {
 	};
 	vault: {
 		createAudioFile(folder: string, fileName: string, data: ArrayBuffer): Promise<File>;
+		isCreating(path: string): boolean;
 		isCurrent(file: File): boolean;
 		modifyBinary(file: File, data: ArrayBuffer): Promise<void>;
 		delete(file: File): Promise<void>;

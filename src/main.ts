@@ -3,6 +3,7 @@ import { App, Modal, Notice, Plugin, Setting, TFile, setIcon } from 'obsidian';
 import { AudioRecorderSettingTab } from './settings-tab';
 import { AudioRecorderSettings, getDefaultSettings } from './settings';
 import { createRecordingPorts, getSelectableAudioInputDevices } from './adapters';
+import { registerRecordingMenus } from './delete-recording';
 import { RecordingSession } from './recording-session';
 import { RecordingStatus } from './ports';
 import { getRecordingRibbonAppearance } from './recording-ribbon';
@@ -22,6 +23,7 @@ class AudioRecorderPlugin extends Plugin {
 		await this.loadSettings();
 		this.addSettingTab(new AudioRecorderSettingTab(this.app, this));
 		this.registerCommands();
+		registerRecordingMenus(this.app, event => this.registerEvent(event), file => this.session.isFileBusy(file));
 		const { icon, label } = getRecordingRibbonAppearance(RecordingStatus.Idle);
 		this.ribbonItem = this.addRibbonIcon(icon, label, () => this.session.toggleRecording());
 		this.ribbonItem.addClass('sdar-recording-ribbon');
