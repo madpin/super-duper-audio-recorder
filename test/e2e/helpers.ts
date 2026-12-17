@@ -40,6 +40,13 @@ export async function prepare(settings: Partial<AudioRecorderSettings> = {}, hid
 }
 
 const status = '.status-bar-item.plugin-super-duper-audio-recorder';
+export async function waitRibbon(icon: string, label: string) {
+    await browser.waitUntil(() => browser.execute((icon, label) => {
+        const ribbon = document.querySelector('.sdar-recording-ribbon');
+        return ribbon?.getAttribute('aria-label') === label && !!ribbon.querySelector('svg.lucide-' + icon);
+    }, icon, label), { timeoutMsg: 'Expected recorder ribbon: ' + icon + ', ' + label });
+}
+
 export async function waitStatus(value: string, active: boolean) {
     await browser.waitUntil(() => browser.execute((selector, value, active) => {
         const item = document.querySelector(selector);

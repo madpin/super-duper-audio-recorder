@@ -10,10 +10,16 @@ describe('Start during a save', () => {
             const { commands } = app as typeof app & { commands: { executeCommandById(id: string): boolean } };
             commands.executeCommandById(id);
             const status = document.querySelector('.status-bar-item.plugin-super-duper-audio-recorder')?.textContent;
+            const ribbon = document.querySelector('.sdar-recording-ribbon');
+            const ribbonLabel = ribbon?.getAttribute('aria-label');
+            const ribbonDimmed = ribbon?.classList.contains('sdar-ribbon-saving');
             commands.executeCommandById(id);
-            return { status, notices: Array.from(document.querySelectorAll('.notice'), notice => notice.textContent) };
+            const notices = Array.from(document.querySelectorAll('.notice'), notice => notice.textContent);
+            return { status, ribbonLabel, ribbonDimmed, notices };
         }, pluginId + ':start-stop-recording');
         assert.equal(result.status, 'Saving recording…');
+        assert.equal(result.ribbonLabel, 'Saving recording…');
+        assert.equal(result.ribbonDimmed, true);
         assert.ok(result.notices.includes('Wait for the previous recording to finish saving'));
         await waitStatus('', false);
         assert.equal((await files()).length, 1);

@@ -22,6 +22,7 @@ In Obsidian, open **Settings > Community plugins > Browse**, search for **Super 
 ## Usage
 
 Click the microphone icon in the left ribbon to start. The bottom-right status bar shows a red **Recording** indicator while you record.
+The ribbon icon shows a red stop square while recording, a pause icon while paused (click to stop), and dims while saving.
 
 ![Weekly sync note with a red Recording indicator at the bottom right of Obsidian](docs/images/recording.png)
 

@@ -1,29 +1,37 @@
 // Plugin entry point: wires settings, commands, ribbon and status bar to the recording session.
-import { App, Modal, Notice, Plugin, Setting, TFile } from 'obsidian';
+import { App, Modal, Notice, Plugin, Setting, TFile, setIcon } from 'obsidian';
 import { AudioRecorderSettingTab } from './settings-tab';
 import { AudioRecorderSettings, getDefaultSettings } from './settings';
 import { createRecordingPorts, getSelectableAudioInputDevices } from './adapters';
 import { RecordingSession } from './recording-session';
 import { RecordingStatus } from './ports';
+import { getRecordingRibbonAppearance } from './recording-ribbon';
 
 class AudioRecorderPlugin extends Plugin {
 	settings: AudioRecorderSettings;
 	private session: RecordingSession<TFile>;
+	private ribbonItem: HTMLElement | null = null;
+	private ribbonStateClass = '';
 	private statusBarItem: HTMLElement | null = null;
 
 	async onload() {
 		this.session = new RecordingSession(
 			() => this.settings,
-			createRecordingPorts(this.app, status => this.updateStatusBar(status))
+			createRecordingPorts(this.app, status => this.updateRecordingIndicators(status))
 		);
 		await this.loadSettings();
 		this.addSettingTab(new AudioRecorderSettingTab(this.app, this));
 		this.registerCommands();
-		this.addRibbonIcon('microphone', 'Start/Stop Recording', () => this.session.toggleRecording());
-		this.setupStatusBar();
+		const { icon, label } = getRecordingRibbonAppearance(RecordingStatus.Idle);
+		this.ribbonItem = this.addRibbonIcon(icon, label, () => this.session.toggleRecording());
+		this.ribbonItem.addClass('sdar-recording-ribbon');
+		this.statusBarItem = this.addStatusBarItem();
+		this.updateRecordingIndicators(RecordingStatus.Idle);
 	}
 
 	onunload() {
+		this.updateRecordingIndicators(RecordingStatus.Idle);
+		this.ribbonItem = null;
 		this.statusBarItem = null;
 		this.session?.unload();
 	}
@@ -58,9 +66,17 @@ class AudioRecorderPlugin extends Plugin {
 		});
 	}
 
-	private setupStatusBar() {
-		this.statusBarItem = this.addStatusBarItem();
-		this.updateStatusBar(RecordingStatus.Idle);
+	private updateRecordingIndicators(status: RecordingStatus) {
+		const ribbon = this.ribbonItem;
+		if (ribbon) {
+			const { icon, label, className } = getRecordingRibbonAppearance(status);
+			setIcon(ribbon, icon);
+			ribbon.setAttribute('aria-label', label);
+			if (this.ribbonStateClass) ribbon.removeClass(this.ribbonStateClass);
+			if (className) ribbon.addClass(className);
+			this.ribbonStateClass = className;
+		}
+		this.updateStatusBar(status);
 	}
 
 	private updateStatusBar(status: RecordingStatus) {
