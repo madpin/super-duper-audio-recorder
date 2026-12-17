@@ -18,7 +18,7 @@ Check microphone access first. You can try starting and stopping a short recordi
 
 ## Obsidian crashed during a recording
 
-Look in **Save folder** (the vault root if blank) for files ending in `-autosave.<container>`. There can be one per track for each interrupted segment. Each contains the audio written at the last successful autosave, so the tail of the recording may be missing. If the crash happened before the first successful autosave, there may be no backup.
+Look in **Save folder** (the vault root if blank) for files ending in `-autosave.<container>`. There can be one per track for each interrupted segment. Each contains the audio written at the last successful autosave, so the tail of the recording may be missing. There may be no backup if Obsidian crashed before the first successful autosave or before a deleted autosave could be recreated.
 
 Copy the file, remove `-autosave` from the copy’s name, and keep the original extension, such as `.webm`. Open the copy in a player that supports that container, or try embedding the copy in an Obsidian note with `![[path/to/file.webm]]`.
 

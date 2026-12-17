@@ -30,11 +30,11 @@ The timestamp is generated at save time in UTC, with colons and the decimal poin
 
 ## Auto-save interval
 
-The default is **5 minutes**. Enter a positive number of minutes (decimals are allowed) or **0** to turn it off. A timer tick writes one rolling backup per track per segment when there’s new audio to save. Each update overwrites that track’s backup with all audio captured so far in the segment.
+The default is **5 minutes**. Enter a positive number of minutes (decimals are allowed) or **0** to turn it off. A timer tick writes one rolling backup per track per segment when there’s new audio to save or a backup is missing. Each update saves all audio captured so far in the segment.
 
 Backups are stored in **Save folder** as `<prefix>-track-<n>-<source>-<segment-start-timestamp>-autosave.<container>`. Numbering starts at 1 even when recording a single track. The timestamp uses the same UTC format as final files, and the extension comes from the actual recording MIME type. A backup can be `.webm` even when the final file is `.wav`.
 
-After a complete final save, the plugin deletes the segment’s autosaves. An incomplete save keeps them. If Obsidian crashes, any autosaves already written can be used to [recover captured audio](troubleshooting.md#obsidian-crashed-during-a-recording).
+After a complete final save, the plugin deletes the segment’s autosaves. An incomplete save keeps any remaining autosaves and lists them in a notice. If Obsidian crashes, any remaining autosaves can be used to [recover captured audio](troubleshooting.md#obsidian-crashed-during-a-recording).
 
 ## Split file duration
 

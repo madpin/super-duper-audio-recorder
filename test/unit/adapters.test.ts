@@ -1,5 +1,5 @@
 // Browser capture, Web Audio mixing and Obsidian editor adapters.
-import type { App } from 'obsidian';
+import type { App, TFile } from 'obsidian';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createRecordingPorts } from '../../src/adapters';
 import { FakeRecorder } from './fakes/session';
@@ -112,6 +112,17 @@ it('closes the decoder when decoding fails or all inputs are empty', async () =>
         .rejects.toThrow('invalid container');
     await expect(ports().mergeAudioTracks([], 'webm')).rejects.toThrow('No audio data recorded');
     expect(close).toHaveBeenCalledTimes(2);
+});
+
+it('checks checkpoint identity at its current vault path', () => {
+    const file = { path: 'Audio/checkpoint.webm' } as TFile;
+    const getAbstractFileByPath = vi.fn().mockReturnValueOnce(file).mockReturnValueOnce(null)
+        .mockReturnValueOnce({ path: file.path });
+    const { vault } = createRecordingPorts({ vault: { getAbstractFileByPath } } as unknown as App, vi.fn());
+    expect(vault.isCurrent(file)).toBe(true);
+    expect(vault.isCurrent(file)).toBe(false);
+    expect(vault.isCurrent(file)).toBe(false);
+    expect(getAbstractFileByPath).toHaveBeenLastCalledWith(file.path);
 });
 
 it.each([true, false])('rechecks folder existence after a creation error (exists = %s)', async exists => {

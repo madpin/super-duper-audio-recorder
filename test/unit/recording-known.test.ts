@@ -15,8 +15,7 @@ async function checkpoint() {
     return { h, removed, kept };
 }
 
-// src/recording-session.ts:297 — check vault identity before listing each checkpoint.
-it.skip('known: kept-autosave notice lists only surviving files', async () => {
+it('known: kept-autosave notice lists only surviving files', async () => {
     const { h, kept } = await checkpoint();
     h.store.createBinary.mockRejectedValueOnce(new Error('disk full'));
     await h.session.toggleRecording();
@@ -99,15 +98,21 @@ it.each(['rotation', 'unload'] as const)('does not report an ended input when th
     await h.session.toggleRecording();
 });
 
-// src/recording-session.ts:182 — recreate a missing checkpoint on the next write.
-it.skip('known: later autosave replaces a deleted checkpoint', async () => {
+it('known: later autosave replaces a deleted checkpoint', async () => {
     const { h, removed, kept } = await checkpoint();
+    await tick();
+    expect(h.audio(removed.path)).toBe('0');
+    expect(h.files.get(removed.path)).not.toBe(removed);
     h.recorders[0].emit('more');
     await tick();
     expect(h.paths().filter(path => path !== kept.path).map(h.audio)).toEqual(['0more']);
     expect(h.files.get(kept.path)).toBe(kept);
-    expect(h.files.get(removed.path)).not.toBe(removed);
+    const recreated = h.files.get(removed.path);
+    if (!recreated) throw new Error('Missing recreated checkpoint');
+    await h.store.delete(recreated);
+    h.store.delete.mockClear();
     await h.session.toggleRecording();
+    expect(h.store.delete.mock.calls).toEqual([[kept]]);
 });
 
 // src/recording-session.ts:348 — resolve saved inputs after obtaining permission when IDs are hidden.
