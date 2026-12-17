@@ -26,7 +26,9 @@
     "tslib": "2.4.0",
     "typescript": "5.9.3",
     "vite": "7.3.8",
-    "vitest": "4.1.12"
+    "vitest": "4.1.12",
+    "wdio-obsidian-service": "3.5.0",
+    "webdriverio": "10.2.0"
   },
   "engines": {
     "node": "^20.19.0 || ^22.13.0 || >=24"
