@@ -134,6 +134,28 @@ it('reports microphone permission denial before starting any track', async () =>
     expect(h.ports.updateStatus).not.toHaveBeenCalled();
 });
 
+it('keeps a matching saved input when the permission probe fails', async () => {
+    const h = setup(multi);
+    h.ports.getAudioInputDevices.mockResolvedValueOnce([{ deviceId: 'left', label: 'Left' }, { deviceId: 'x', label: '' }]);
+    h.ports.probeAudioInputPermission.mockRejectedValueOnce(new DOMException('Permission denied', 'NotAllowedError'));
+    await h.session.toggleRecording();
+    expect(h.ports.getAudioStream.mock.calls).toEqual([['left', 44100]]);
+    await h.session.toggleRecording();
+});
+
+it('does not ask for microphone access when startup is cancelled during enumeration', async () => {
+    const h = setup(multi);
+    const devices = deferred<{ deviceId: string; label: string }[]>();
+    h.ports.getAudioInputDevices.mockReturnValueOnce(devices.promise);
+    const opening = h.session.toggleRecording();
+    await tick(0);
+    await h.session.toggleRecording();
+    devices.resolve([{ deviceId: '', label: '' }]);
+    await opening;
+    expect(h.ports.probeAudioInputPermission).not.toHaveBeenCalled();
+    expect(h.ports.getAudioStream).not.toHaveBeenCalled();
+});
+
 it('reports when no multi-track input is selected', async () => {
     const h = setup({ enableMultiTrack: true });
     await h.session.toggleRecording();
