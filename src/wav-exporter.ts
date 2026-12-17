@@ -1,47 +1,61 @@
-export function bufferToWave(abuffer: AudioBuffer, len: number): Blob {
-    const numOfChan = abuffer.numberOfChannels;
-    const length = len * numOfChan * 2 + 44;
-    const buffer = new ArrayBuffer(length);
-    const view = new DataView(buffer);
-    const channels = [];
-    let i, sample;
-    let offset = 0;
+const PCM_CHUNK_BYTES = 1024 * 1024;
 
-    function setUint16(data: number) {
-        view.setUint16(offset, data, true);
-        offset += 2;
+export function bufferToWave(buffer: AudioBuffer, length: number): Blob {
+    const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel));
+    return channelsToWave([channels], buffer.numberOfChannels, buffer.sampleRate, length);
+}
+
+export function channelsToWave(
+    blocks: Iterable<readonly Float32Array[]>, channelCount: number, sampleRate: number, length: number,
+): Blob {
+    const frameBytes = channelCount * 2;
+    const dataBytes = length * frameBytes;
+    const header = new DataView(new ArrayBuffer(44));
+    header.setUint32(0, 0x46464952, true); // RIFF
+    header.setUint32(4, dataBytes + 36, true);
+    header.setUint32(8, 0x45564157, true); // WAVE
+    header.setUint32(12, 0x20746d66, true); // fmt
+    header.setUint32(16, 16, true);
+    header.setUint16(20, 1, true); // PCM
+    header.setUint16(22, channelCount, true);
+    header.setUint32(24, sampleRate, true);
+    header.setUint32(28, sampleRate * frameBytes, true);
+    header.setUint16(32, frameBytes, true);
+    header.setUint16(34, 16, true);
+    header.setUint32(36, 0x61746164, true); // data
+    header.setUint32(40, dataBytes, true);
+
+    const parts: BlobPart[] = [header.buffer];
+    const chunkFrames = Math.floor(PCM_CHUNK_BYTES / frameBytes);
+    const scratch = new Uint8Array(Math.min(chunkFrames, length) * frameBytes);
+    const pcm = new DataView(scratch.buffer);
+    let remaining = length;
+    for (const channels of blocks) {
+        const frames = Math.min(channels[0].length, remaining);
+        for (let start = 0; start < frames; start += chunkFrames) {
+            const count = Math.min(chunkFrames, frames - start);
+            let offset = 0;
+            for (let frame = start; frame < start + count; frame++) {
+                for (const channel of channels) {
+                    const sample = Math.max(-1, Math.min(1, channel[frame]));
+                    pcm.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+                    offset += 2;
+                }
+            }
+            // Snapshot each part so the encoder can reuse the same scratch buffer.
+            parts.push(new Blob([scratch.subarray(0, offset)]));
+        }
+        remaining -= frames;
     }
-
-    function setUint32(data: number) {
-        view.setUint32(offset, data, true);
-        offset += 4;
-    }
-
-    // write WAVE header
-    setUint32(0x46464952); // "RIFF"
-    setUint32(length - 8); // file length - 8
-    setUint32(0x45564157); // "WAVE"
-    setUint32(0x20746d66); // "fmt " chunk
-    setUint32(16);         // length = 16
-    setUint16(1);          // PCM (uncompressed)
-    setUint16(numOfChan);
-    setUint32(abuffer.sampleRate);
-    setUint32(abuffer.sampleRate * 2 * numOfChan); // avg. bytes/sec
-    setUint16(numOfChan * 2);                      // block-align
-    setUint16(16);         // 16nd-bit
-    setUint32(0x61746164); // "data" - chunk
-    setUint32(length - 44); // chunk length
-
-    // write interleaved data
-    for (i = 0; i < abuffer.numberOfChannels; i++)
-        channels.push(abuffer.getChannelData(i));
-
-    for (let sampleOffset = 0; sampleOffset < len && sampleOffset < abuffer.length; sampleOffset++) {
-        for (i = 0; i < numOfChan; i++) {
-            sample = Math.max(-1, Math.min(1, channels[i][sampleOffset]));
-            view.setInt16(44 + sampleOffset * numOfChan * 2 + i * 2, sample < 0 ? sample * 0x8000 : sample * 0x7FFF, true);
+    if (remaining > 0) {
+        scratch.fill(0);
+        const silence = new Blob([scratch]);
+        while (remaining > 0) {
+            const count = Math.min(chunkFrames, remaining);
+            parts.push(silence.slice(0, count * frameBytes));
+            remaining -= count;
         }
     }
 
-    return new Blob([buffer], { type: "audio/wav" });
+    return new Blob(parts, { type: 'audio/wav' });
 }

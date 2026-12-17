@@ -102,33 +102,41 @@ function decoder() {
     return { close, decodeAudioData };
 }
 
-it('decodes nonempty inputs and renders them together as a stereo WAV of the longest duration', async () => {
+it('decodes nonempty inputs sequentially and writes the longest track as stereo', async () => {
     const { close, decodeAudioData } = decoder();
-    const sources: { buffer?: unknown; connect: ReturnType<typeof vi.fn>; start: ReturnType<typeof vi.fn> }[] = [];
-    const destination = {};
-    class Offline {
-        destination = destination;
-        constructor(readonly numberOfChannels: number, readonly length: number, readonly sampleRate: number) {}
-        createBufferSource() {
-            const source = { connect: vi.fn(), start: vi.fn() };
-            sources.push(source);
-            return source;
-        }
-        async startRendering() { return { ...this, getChannelData: () => new Float32Array(this.length) }; }
-    }
-    vi.stubGlobal('OfflineAudioContext', Offline);
+    let releaseFirst!: (buffer: { duration: number }) => void;
+    let firstStarted!: () => void;
+    const started = new Promise<void>(resolve => { firstStarted = resolve; });
+    decodeAudioData.mockImplementationOnce(() => new Promise(resolve => {
+        releaseFirst = resolve;
+        firstStarted();
+    }));
+    const first = {
+        duration: 3 / 8, length: 3, numberOfChannels: 1,
+        getChannelData: vi.fn(() => Float32Array.of(0.5, 0.5, 0.5)),
+    };
+    decodeAudioData.mockImplementationOnce(async () => {
+        expect(first.getChannelData).toHaveBeenCalledOnce();
+        return {
+            duration: 6 / 8, length: 6, numberOfChannels: 2,
+            getChannelData: (channel: number) => Float32Array.of(channel ? -0.5 : 0.5, 0, 0, 0, 0, 0.25),
+        };
+    });
     const tracks = ['one', '', 'longer'].map(text => ({ deviceId: text, chunks: text ? [new Blob([text])] : [] }));
-    const wav = await ports().mergeAudioTracks(tracks, 'webm');
+    const pending = ports().mergeAudioTracks(tracks, 'webm');
+    await started;
+    expect(decodeAudioData).toHaveBeenCalledOnce();
+    releaseFirst(first);
+
+    const wav = await pending;
     expect(decodeAudioData).toHaveBeenCalledTimes(2);
     expect(close).toHaveBeenCalledOnce();
-    expect(sources.map(source => source.buffer)).toEqual([{ duration: 3 / 8 }, { duration: 6 / 8 }]);
-    for (const source of sources) {
-        expect(source.connect).toHaveBeenCalledWith(destination);
-        expect(source.start).toHaveBeenCalledWith(0);
-    }
     expect(wav.type).toBe('audio/wav');
     expect(wav.size).toBe(44 + 2 * 2 * 6);
-    expect(await wav.slice(0, 4).text()).toBe('RIFF');
+    const bytes = await wav.arrayBuffer();
+    expect(Array.from(new Int16Array(bytes, 44))).toEqual([
+        32767, 0, 16383, 16383, 16383, 16383, 0, 0, 0, 0, 8191, 8191,
+    ]);
 });
 
 it('closes the decoder when decoding fails or all inputs are empty', async () => {

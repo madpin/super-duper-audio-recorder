@@ -12,7 +12,7 @@ Obsidian may ask for microphone access when you open the input picker or multi-t
 
 ## Long recordings take a lot of memory
 
-WAV mixing and conversion decode audio in memory, so a very long session can run out of memory. Set [Split file duration](settings.md#split-file-duration) to save shorter segments. To save tracks directly in their capture container, use a format such as `webm` and choose **One file per track** if multi-track is on.
+WAV export decodes one track at a time and encodes PCM in chunks. Mixing still keeps a stereo buffer for the full segment, and saving requires the complete WAV in memory. Set [Split file duration](settings.md#split-file-duration) to save shorter segments. To save tracks directly in their capture container, use a format such as `webm` and choose **One file per track** if multi-track is on.
 
 ## Obsidian crashed during a recording
 

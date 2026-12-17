@@ -2,6 +2,7 @@
 import { App, MarkdownView, normalizePath, Notice, TFile, Vault } from 'obsidian';
 import type { RecordedTrack, RecordingPorts, RecordingStatus } from './ports';
 import { bufferToWave } from './wav-exporter';
+import { WavMixer } from './wav-mixer';
 
 async function getAudioStream(deviceId: string, sampleRate: number): Promise<MediaStream> {
 	return navigator.mediaDevices.getUserMedia({
@@ -52,36 +53,18 @@ async function convertAudioToWav(audio: Blob): Promise<Blob> {
 
 async function mergeAudioTracks(tracks: RecordedTrack[], format: string): Promise<Blob> {
 	const audioContext = createAudioContext();
-	const sampleRate = audioContext.sampleRate;
-	let buffers: (AudioBuffer | null)[];
+	const mixer = new WavMixer(audioContext.sampleRate);
 	try {
-		buffers = await Promise.all(tracks.map(async ({ chunks }) => {
-			if (chunks.length === 0) return null;
+		for (const { chunks } of tracks) {
+			if (chunks.length === 0) continue;
 			const blob = new Blob(chunks, { type: `audio/${format}` });
-			const arrayBuffer = await blob.arrayBuffer();
-			return audioContext.decodeAudioData(arrayBuffer);
-		}));
+			mixer.add(await audioContext.decodeAudioData(await blob.arrayBuffer()));
+		}
 	} finally {
 		await audioContext.close();
 	}
 
-	const validBuffers = buffers.filter((buffer): buffer is AudioBuffer => buffer !== null);
-	if (validBuffers.length === 0) {
-		throw new Error('No audio data recorded');
-	}
-
-	const longestDuration = Math.max(...validBuffers.map(buffer => buffer.duration));
-	const offlineContext = new OfflineAudioContext(2, Math.ceil(sampleRate * longestDuration), sampleRate);
-
-	validBuffers.forEach(buffer => {
-		const source = offlineContext.createBufferSource();
-		source.buffer = buffer;
-		source.connect(offlineContext.destination);
-		source.start(0);
-	});
-
-	const renderedBuffer = await offlineContext.startRendering();
-	return bufferToWave(renderedBuffer, renderedBuffer.length);
+	return mixer.toWave();
 }
 
 async function ensureSaveFolder(vault: Vault, folder: string) {

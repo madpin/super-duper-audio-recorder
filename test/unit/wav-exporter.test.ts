@@ -53,3 +53,23 @@ describe('bufferToWave', () => {
         ]).toEqual([32767, -16384, 16383, -32768]);
     });
 });
+
+it('preserves interleaving across chunk boundaries and zero-pads missing frames', async () => {
+    const framesPerChunk = 1024 * 1024 / 4;
+    const left = Array<number>(framesPerChunk + 1).fill(0);
+    const right = left.slice();
+    left[0] = 0.5;
+    left[framesPerChunk - 1] = -1;
+    left[framesPerChunk] = 1;
+    right[framesPerChunk] = -0.5;
+    const frames = framesPerChunk + 2;
+    const wave = bufferToWave(audioBuffer(left, right), frames);
+    const view = new DataView(await wave.arrayBuffer());
+
+    expect(view.byteLength).toBe(44 + frames * 4);
+    expect(view.getUint32(40, true)).toBe(frames * 4);
+    expect(view.getInt16(44, true)).toBe(16383);
+    const boundary = 44 + framesPerChunk * 4;
+    expect([-4, -2, 0, 2, 4, 6].map(offset => view.getInt16(boundary + offset, true)))
+        .toEqual([-32768, 0, 32767, -16384, 0, 0]);
+});
