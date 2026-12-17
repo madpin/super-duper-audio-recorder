@@ -1,3 +1,4 @@
+// Plugin entry point: wires settings, commands, ribbon and status bar to the recording session.
 import { App, Modal, Notice, Plugin, Setting, TFile } from 'obsidian';
 import { AudioRecorderSettingTab } from './settings-tab';
 import { AudioRecorderSettings, getDefaultSettings } from './settings';
