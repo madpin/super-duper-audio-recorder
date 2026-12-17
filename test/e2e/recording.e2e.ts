@@ -31,14 +31,27 @@ describe('Recording into a note', () => {
         assert.equal(await noteText(), `Before ![[${recordings[0].path}]]\nafter\n`);
     });
 
-    it('saves one WebM and inserts its embed at the cursor', async () => {
-        await prepare();
+    it('saves one WebM in Single File mode and inserts its embed at the cursor', async () => {
+        await prepare({ outputMode: 'single' });
         await start();
         await stop();
         const recordings = await files();
         assert.equal(recordings.length, 1);
         assert.match(recordings[0].path, /^Recordings\/session-BuiltinMicrophone-.+\.webm$/);
         assert.equal((await readHeader(recordings[0].path)).readUInt32BE(), 0x1a45dfa3);
+        assert.equal(await noteText(), `Before ![[${recordings[0].path}]]\nafter\n`);
+    });
+
+    it('converts one track to WAV and inserts its embed at the cursor', async () => {
+        await prepare({ recordingFormat: 'wav', outputMode: 'single' });
+        await start();
+        await stop();
+        const recordings = await files();
+        assert.equal(recordings.length, 1);
+        assert.match(recordings[0].path, /^Recordings\/session-BuiltinMicrophone-.+\.wav$/);
+        const header = await readHeader(recordings[0].path);
+        assert.equal(header.toString('ascii', 0, 4), 'RIFF');
+        assert.equal(header.toString('ascii', 8), 'WAVE');
         assert.equal(await noteText(), `Before ![[${recordings[0].path}]]\nafter\n`);
     });
 

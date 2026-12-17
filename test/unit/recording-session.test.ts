@@ -22,14 +22,18 @@ it.each([
     h.recorders.forEach((recorder, i) => { recorder.pending = String(i); });
     await h.session.toggleRecording();
 
-    const names = mode === 'single' ? ['combined'] : tracks === 2 ? ['track-1-DeskMic', 'track-2-USB2'] : ['DeskMic'];
-    const paths = names.map(name => `Notes/Audio/meeting-${name}-${stamp}.${mode === 'single' ? 'wav' : 'webm'}`);
+    const mix = tracks === 2 && mode === 'single';
+    const names = mix ? ['combined'] : tracks === 2 ? ['track-1-DeskMic', 'track-2-USB2'] : ['DeskMic'];
+    const paths = names.map(name => `Notes/Audio/meeting-${name}-${stamp}.${mix ? 'wav' : 'webm'}`);
     expect(h.paths()).toEqual(paths);
-    expect(paths.map(h.audio)).toEqual(mode === 'single' ? ['mixed'] : tracks === 2 ? ['0', '1'] : ['0']);
-    if (mode === 'single') {
+    expect(paths.map(h.audio)).toEqual(mix ? ['mixed'] : tracks === 2 ? ['0', '1'] : ['0']);
+    if (mix) {
         const [inputs] = h.ports.mergeAudioTracks.mock.calls[0];
-        expect(inputs.map(track => track.deviceId)).toEqual(tracks === 2 ? ['left', 'right'] : ['left']);
-        expect(await Promise.all(inputs.map(track => track.chunks[0].text()))).toEqual(tracks === 2 ? ['0', '1'] : ['0']);
+        expect(inputs.map(track => track.deviceId)).toEqual(['left', 'right']);
+        expect(await Promise.all(inputs.map(track => track.chunks[0].text()))).toEqual(['0', '1']);
+    } else {
+        expect(h.ports.mergeAudioTracks).not.toHaveBeenCalled();
+        expect(h.ports.convertAudioToWav).not.toHaveBeenCalled();
     }
     expect(h.folders).toEqual(new Set(['Notes', 'Notes/Audio']));
     expect(h.ports.insertFileLinks).toHaveBeenCalledWith(paths);
@@ -48,13 +52,14 @@ it('falls back to separate files in capture order when decoding fails', async ()
 });
 
 it.each([
-    ['audio/ogg;codecs=opus', 'ogg'],
-    ['audio/mp4', 'm4a'],
-    ['', 'webm'],
-])('uses capture MIME type "%s" to name raw files saved with WAV selected', async (mimeType, extension) => {
-    const h = setup({ recordingFormat: 'wav', outputMode: 'multiple' });
-    h.ports.isTypeSupported.mockReturnValue(false);
+    ['ogg', 'audio/ogg;codecs=opus', 'ogg'],
+    ['m4a', 'audio/mp4', 'm4a'],
+    ['mp4', 'audio/mp4', 'm4a'],
+    ['webm', '', 'webm'],
+])('saves %s directly with capture MIME type "%s"', async (format, mimeType, extension) => {
+    const h = setup({ recordingFormat: format, outputMode: 'single' });
     await h.session.toggleRecording();
+    expect(h.ports.createRecorder).toHaveBeenCalledWith(h.streams[0], format === 'm4a' ? 'audio/mp4' : `audio/${format}`);
     h.recorders[0].mimeType = mimeType;
     h.recorders[0].emit('raw');
     await h.session.toggleRecording();
@@ -80,19 +85,19 @@ it('pauses and resumes every recorder and can stop while paused', async () => {
 });
 
 it('blocks start while saving, then preserves an existing file on a naming collision', async () => {
-    const h = setup({ outputMode: 'single' });
+    const h = setup({ ...multi, outputMode: 'single' });
     const merge = deferred<Blob>();
     h.ports.mergeAudioTracks.mockReturnValueOnce(merge.promise);
     await h.session.toggleRecording();
-    h.recorders[0].emit('first');
+    h.recorders.forEach(recorder => recorder.emit('first'));
     const saving = h.session.toggleRecording();
     await h.session.toggleRecording();
     expect(h.ports.notice).toHaveBeenCalledWith('Wait for the previous recording to finish saving');
-    expect(h.recorders).toHaveLength(1);
+    expect(h.recorders).toHaveLength(2);
     merge.resolve(new Blob(['first mix']));
     await saving;
     await h.session.toggleRecording();
-    h.recorders[1].emit('second');
+    h.recorders.slice(2).forEach(recorder => recorder.emit('second'));
     await h.session.toggleRecording();
     const base = `Notes/Audio/meeting-combined-${stamp}`;
     expect(h.paths()).toEqual([base + '.wav', base + '_1.wav']);
@@ -116,12 +121,15 @@ it('a second toggle during capture setup cancels the opening and releases a late
 });
 
 it('skips unavailable and unconfigured rows among saved inputs', async () => {
-    const h = setup({ ...multi, maxTracks: 4, trackAudioSources: { 1: 'missing', 3: 'right' } });
+    const h = setup({ ...multi, maxTracks: 4, trackAudioSources: { 1: 'missing', 3: 'right' }, outputMode: 'single' });
     h.ports.getAudioInputDevices.mockResolvedValueOnce([{ deviceId: 'other', label: 'Other mic' }]);
     await h.session.toggleRecording();
     expect(h.ports.probeAudioInputPermission).toHaveBeenCalledOnce();
     expect(h.ports.getAudioStream.mock.calls).toEqual([['right', 44100]]);
+    h.recorders[0].emit('audio');
     await h.session.toggleRecording();
+    expect(h.paths()).toEqual([`Notes/Audio/meeting-track-1-USB2-${stamp}.webm`]);
+    expect(h.ports.mergeAudioTracks).not.toHaveBeenCalled();
 });
 
 it('reports microphone permission denial before starting any track', async () => {
@@ -240,12 +248,27 @@ it.each(['error', 'unload'] as const)('%s finalizes audio and releases all input
     else expect(h.ports.insertFileLinks).not.toHaveBeenCalled();
 });
 
-it('rejects unsupported capture formats before opening an input', async () => {
-    const h = setup({ recordingFormat: 'ogg' });
-    h.ports.isTypeSupported.mockReturnValue(false);
+it.each(['ogg', 'mp3'])('falls back to WebM for saved format %s when unavailable', async recordingFormat => {
+    const h = setup({ recordingFormat });
+    h.ports.isTypeSupported.mockImplementation(type => type === 'audio/webm');
     await h.session.toggleRecording();
-    expect(h.ports.notice).toHaveBeenCalledWith('Error starting recording: The format audio/ogg;codecs=opus is not supported in this browser.');
-    expect(h.ports.getAudioStream).not.toHaveBeenCalled();
+    expect(h.ports.createRecorder).toHaveBeenCalledWith(h.streams[0], 'audio/webm');
+    h.recorders[0].emit('audio');
+    await h.session.toggleRecording();
+    expect(h.paths()[0]).toMatch(/\.webm$/);
+});
+
+it('converts each captured track to WAV when saving one file per track', async () => {
+    const h = setup({ ...multi, recordingFormat: 'wav' });
+    await h.session.toggleRecording();
+    expect(h.ports.createRecorder).toHaveBeenCalledWith(h.streams[0], 'audio/webm');
+    h.recorders.forEach((recorder, i) => recorder.emit(String(i)));
+    await h.session.toggleRecording();
+    expect(h.paths()).toEqual(['track-1-DeskMic', 'track-2-USB2'].map(name =>
+        `Notes/Audio/meeting-${name}-${stamp}.wav`));
+    expect(h.paths().map(h.audio)).toEqual(['converted', 'converted']);
+    expect(await Promise.all(h.ports.convertAudioToWav.mock.calls.map(([audio]) => audio.text()))).toEqual(['0', '1']);
+    expect(h.ports.mergeAudioTracks).not.toHaveBeenCalled();
 });
 
 it('allows the browser default capture format for WAV conversion', async () => {
@@ -255,5 +278,7 @@ it('allows the browser default capture format for WAV conversion', async () => {
     expect(h.ports.createRecorder).toHaveBeenCalledWith(h.streams[0], undefined);
     h.recorders[0].emit('source');
     await h.session.toggleRecording();
-    expect(h.paths().map(h.audio)).toEqual(['mixed']);
+    expect(h.paths()).toEqual([`Notes/Audio/meeting-DefaultDevice-${stamp}.wav`]);
+    expect(h.paths().map(h.audio)).toEqual(['converted']);
+    expect(h.ports.mergeAudioTracks).not.toHaveBeenCalled();
 });

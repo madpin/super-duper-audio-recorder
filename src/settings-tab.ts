@@ -1,3 +1,4 @@
+import { getSupportedFormats, resolveRecordingFormat } from './recording-format';
 import { App, PluginSettingTab, Setting, TFolder, Vault } from 'obsidian';
 import AudioRecorderPlugin from './main';
 import { getSelectableAudioInputDevices } from './adapters';
@@ -10,12 +11,6 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
         this.plugin = plugin;
     }
 
-    async getSupportedFormats() {
-        const formats = ['ogg', 'webm', 'mp3', 'm4a', 'mp4', 'wav'];
-        const supportedFormats = formats.filter(format => MediaRecorder.isTypeSupported(`audio/${format}`));
-        return supportedFormats;
-    }
-
     getFolderOptions(): string[] {
         const folders: string[] = [];
         Vault.recurseChildren(this.app.vault.getRoot(), (file) => {
@@ -26,7 +21,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
         return folders;
     }
 
-    async display(): Promise<void> {
+    display(): void {
         const { containerEl } = this;
 
         containerEl.empty();
@@ -35,15 +30,15 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
             .setName('Super Duper audio recorder')
             .setHeading();
 
-        const supportedFormats = await this.getSupportedFormats();
+        const supportedFormats = getSupportedFormats(type => MediaRecorder.isTypeSupported(type));
         new Setting(containerEl)
             .setName('Recording format')
             .setDesc('Select the audio recording format.')
             .addDropdown(dropdown => {
                 supportedFormats.forEach(format => {
-                    dropdown.addOption(format, format);
+                    dropdown.addOption(format, format === 'wav' ? 'wav (converted after recording)' : format);
                 });
-                dropdown.setValue(this.plugin.settings.recordingFormat);
+                dropdown.setValue(resolveRecordingFormat(this.plugin.settings.recordingFormat, supportedFormats));
                 dropdown.onChange(async (value) => {
                     this.plugin.settings.recordingFormat = value;
                     await this.plugin.saveSettings();
@@ -173,10 +168,10 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 
             new Setting(containerEl)
                 .setName('Output mode')
-                .setDesc('Choose between single combined file or separate files for each track.')
+                .setDesc('Choose how to save recordings with two or more tracks.')
                 .addDropdown(dropdown => dropdown
-                    .addOption('single', 'Single File')
-                    .addOption('multiple', 'Multiple Files')
+                    .addOption('single', 'Single file (WAV mix)')
+                    .addOption('multiple', 'One file per track')
                     .setValue(this.plugin.settings.outputMode)
                     .onChange(async (value: 'single' | 'multiple') => {
                         this.plugin.settings.outputMode = value;

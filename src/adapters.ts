@@ -35,9 +35,23 @@ export async function getSelectableAudioInputDevices(): Promise<MediaDeviceInfo[
 	return devices.filter(device => device.deviceId);
 }
 
-async function mergeAudioTracks(tracks: RecordedTrack[], format: string): Promise<Blob> {
+function createAudioContext() {
 	const audioWindow = window as Window & { webkitAudioContext?: typeof AudioContext };
-	const audioContext = new (window.AudioContext || audioWindow.webkitAudioContext)();
+	return new (window.AudioContext || audioWindow.webkitAudioContext)();
+}
+
+async function convertAudioToWav(audio: Blob): Promise<Blob> {
+	const audioContext = createAudioContext();
+	try {
+		const buffer = await audioContext.decodeAudioData(await audio.arrayBuffer());
+		return bufferToWave(buffer, buffer.length);
+	} finally {
+		await audioContext.close();
+	}
+}
+
+async function mergeAudioTracks(tracks: RecordedTrack[], format: string): Promise<Blob> {
+	const audioContext = createAudioContext();
 	const sampleRate = audioContext.sampleRate;
 	let buffers: (AudioBuffer | null)[];
 	try {
@@ -129,6 +143,7 @@ export function createRecordingPorts(app: App, updateStatus: (status: RecordingS
 			modifyBinary: (file, data) => vault.modifyBinary(file, data),
 			delete: file => vault.delete(file)
 		},
+		convertAudioToWav,
 		mergeAudioTracks,
 		updateStatus,
 		notice: message => new Notice(message),
