@@ -21,7 +21,7 @@ export async function installMedia(browser) {
             track.stop = () => {
                 stop();
                 tone.stop();
-                void context.close();
+                if (context.state !== 'closed') void context.close();
             };
             await context.resume();
             return destination.stream;
