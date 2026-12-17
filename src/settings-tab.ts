@@ -1,5 +1,6 @@
-import { App, PluginSettingTab, Setting, TFolder, Vault, DropdownComponent } from 'obsidian';
+import { App, PluginSettingTab, Setting, TFolder, Vault } from 'obsidian';
 import AudioRecorderPlugin from './main';
+import { getSelectableAudioInputDevices } from './adapters';
 
 export class AudioRecorderSettingTab extends PluginSettingTab {
     plugin: AudioRecorderPlugin;
@@ -7,11 +8,6 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
     constructor(app: App, plugin: AudioRecorderPlugin) {
         super(app, plugin);
         this.plugin = plugin;
-    }
-
-    async getAudioInputDevices() {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        return devices.filter(device => device.kind === 'audioinput');
     }
 
     async getSupportedFormats() {
@@ -187,12 +183,15 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
                         await this.plugin.saveSettings();
                     }));
 
+            const devices = getSelectableAudioInputDevices();
             for (let i = 1; i <= this.plugin.settings.maxTracks; i++) {
                 new Setting(containerEl)
                     .setName(`Audio Source for Track ${i}`)
                     .setDesc(`Select the audio input device for track ${i}`)
                     .addDropdown(async (dropdown) => {
-                        await this.populateAudioDevices(dropdown);
+                        for (const device of await devices) {
+                            dropdown.addOption(device.deviceId, device.label || `Audio Device ${device.deviceId}`);
+                        }
                         dropdown.setValue(this.plugin.settings.trackAudioSources[i] || "");
                         dropdown.onChange(async (value) => {
                             this.plugin.settings.trackAudioSources[i] = value;
@@ -201,12 +200,5 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
                     });
             }
         }
-    }
-
-    async populateAudioDevices(dropdown: DropdownComponent) {
-        const devices = await this.getAudioInputDevices();
-        devices.forEach(device => {
-            dropdown.addOption(device.deviceId, device.label || `Audio Device ${device.deviceId}`);
-        });
     }
 }

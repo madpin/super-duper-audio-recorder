@@ -54,6 +54,19 @@ describe('Recording into a note', () => {
         assert.equal(await noteText(), `Before ![[${recordings[0].path}]]\n![[${recordings[1].path}]]\nafter\n`);
     });
 
+    it('starts both saved inputs when enumeration hides device IDs until capture', async () => {
+        await prepare(twoInputs, true);
+        assert.deepEqual(await browser.execute(async () =>
+            (await navigator.mediaDevices.enumerateDevices()).map(({ deviceId, label }) => ({ deviceId, label }))),
+        [{ deviceId: '', label: '' }]);
+        await start();
+        await stop();
+        const recordings = await files();
+        assert.equal(recordings.length, 2);
+        assert.match(recordings[0].path, /track-1-BuiltinMicrophone/);
+        assert.match(recordings[1].path, /track-2-BlackHole2chVirtual/);
+    });
+
     it('combines two simultaneous inputs into one WAV', async () => {
         await prepare({ ...twoInputs, outputMode: 'single' });
         await start();

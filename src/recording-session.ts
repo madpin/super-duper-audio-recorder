@@ -97,7 +97,7 @@ export class RecordingSession<File extends { path: string }> {
 		const segment: RecordingSegment<File> = { format, mimeType, deviceIds: [], streams: [], tracks: [], timestamp };
 		this.opening = segment;
 		try {
-			segment.deviceIds = previous?.deviceIds ?? await this.getRecordingDeviceIds();
+			segment.deviceIds = previous?.deviceIds ?? await this.getRecordingDeviceIds(segment);
 			for (const deviceId of segment.deviceIds) {
 				if (this.opening !== segment) return;
 				const stream = await this.ports.getAudioStream(deviceId, this.settings.sampleRate);
@@ -356,17 +356,31 @@ export class RecordingSession<File extends { path: string }> {
 		}
 	}
 
-	private async getRecordingDeviceIds(): Promise<string[]> {
+	private async getRecordingDeviceIds(segment: RecordingSegment<File>): Promise<string[]> {
 		if (!this.settings.enableMultiTrack) return [this.settings.audioDeviceId];
 
-		const devices = await this.ports.getAudioInputDevices();
-		const available = new Set(devices.map(device => device.deviceId));
-		const selected: string[] = [];
+		const savedIds: string[] = [];
 		for (let number = 1; number <= this.settings.maxTracks; number++) {
 			const deviceId = this.settings.trackAudioSources[number];
-			if (deviceId && available.has(deviceId)) selected.push(deviceId);
+			if (deviceId) savedIds.push(deviceId);
 		}
-		if (!selected.length) throw new Error('Select at least one available audio input in the multi-track settings');
+		const noInput = 'Select at least one available audio input in the multi-track settings';
+		if (!savedIds.length) throw new Error(noInput);
+
+		let devices = await this.ports.getAudioInputDevices();
+		if (this.opening !== segment) return [];
+		const hasSaved = savedIds.some(id => devices.some(device => device.deviceId === id));
+		if (!hasSaved || devices.some(device => !device.deviceId || !device.label)) {
+			try {
+				await this.ports.probeAudioInputPermission();
+				devices = await this.ports.getAudioInputDevices();
+			} catch (error) {
+				if (!hasSaved) throw error;
+			}
+		}
+		const available = new Set(devices.map(device => device.deviceId));
+		const selected = savedIds.filter(id => available.has(id));
+		if (!selected.length) throw new Error(noInput);
 		return selected;
 	}
 

@@ -2,7 +2,7 @@
 import { App, Modal, Notice, Plugin, Setting, TFile } from 'obsidian';
 import { AudioRecorderSettingTab } from './settings-tab';
 import { AudioRecorderSettings, getDefaultSettings } from './settings';
-import { createRecordingPorts, getAudioInputDevices } from './adapters';
+import { createRecordingPorts, getSelectableAudioInputDevices } from './adapters';
 import { RecordingSession } from './recording-session';
 import { RecordingStatus } from './ports';
 
@@ -88,7 +88,7 @@ class AudioRecorderPlugin extends Plugin {
 	}
 
 	private async showDeviceSelectionModal() {
-		const devices = await getAudioInputDevices();
+		const devices = await getSelectableAudioInputDevices();
 		if (devices.length === 0) {
 			new Notice('No audio input devices found');
 			return;

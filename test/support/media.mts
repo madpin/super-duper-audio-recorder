@@ -1,13 +1,15 @@
 // Supplies synthetic microphone inputs to Obsidian.
 export const labels = ['Built-in Microphone', 'USB Podcast Mic', 'BlackHole 2ch (Virtual)'];
 
-export async function installMedia(browser: WebdriverIO.Browser) {
+export async function installMedia(browser: WebdriverIO.Browser, hideUntilCapture = false) {
     // The overrides live in the renderer and must be installed again after a reload.
-    await browser.execute((names) => {
+    await browser.execute((names, hidden) => {
         const inputs = names.map((label, index) => ({
             kind: 'audioinput' as const, toJSON: () => ({}), deviceId: 'mic-' + index, label, groupId: 'studio',
         }));
-        navigator.mediaDevices.enumerateDevices = async () => inputs;
+        navigator.mediaDevices.enumerateDevices = async () => hidden
+            ? [{ ...inputs[0], deviceId: '', label: '', groupId: '' }]
+            : inputs;
         navigator.mediaDevices.getUserMedia = async constraints => {
             const audio = constraints?.audio;
             const requested = typeof audio === 'object' ? audio.deviceId : undefined;
@@ -29,7 +31,8 @@ export async function installMedia(browser: WebdriverIO.Browser) {
                 if (context.state !== 'closed') void context.close();
             };
             await context.resume();
+            hidden = false;
             return destination.stream;
         };
-    }, labels);
+    }, labels, hideUntilCapture);
 }

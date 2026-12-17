@@ -77,6 +77,7 @@ export function setup(options: Partial<AudioRecorderSettings> = {}, maxSize?: nu
     const recorders: FakeRecorder[] = [];
     const ports = {
         ...createRecordingPorts({ vault: store } as unknown as App, vi.fn()),
+        probeAudioInputPermission: vi.fn(async () => {}),
         getAudioInputDevices: vi.fn(async () => [
             { deviceId: 'left', label: 'Desk Mic!' }, { deviceId: 'right', label: 'USB #2' },
         ]),

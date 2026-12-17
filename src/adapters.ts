@@ -17,6 +17,24 @@ export async function getAudioInputDevices(): Promise<MediaDeviceInfo[]> {
 	return devices.filter(device => device.kind === 'audioinput');
 }
 
+async function probeAudioInputPermission(): Promise<void> {
+	const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+	for (const track of stream.getTracks()) track.stop();
+}
+
+export async function getSelectableAudioInputDevices(): Promise<MediaDeviceInfo[]> {
+	let devices = await getAudioInputDevices();
+	if (!devices.length || devices.some(device => !device.deviceId || !device.label)) {
+		try {
+			await probeAudioInputPermission();
+		} catch {
+			return devices.filter(device => device.deviceId);
+		}
+		devices = await getAudioInputDevices();
+	}
+	return devices.filter(device => device.deviceId);
+}
+
 async function mergeAudioTracks(tracks: RecordedTrack[], format: string): Promise<Blob> {
 	const audioWindow = window as Window & { webkitAudioContext?: typeof AudioContext };
 	const audioContext = new (window.AudioContext || audioWindow.webkitAudioContext)();
@@ -97,6 +115,7 @@ export function createRecordingPorts(app: App, updateStatus: (status: RecordingS
 	return {
 		getAudioStream,
 		getAudioInputDevices,
+		probeAudioInputPermission,
 		isTypeSupported: type => MediaRecorder.isTypeSupported(type),
 		createRecorder: (stream, mimeType) => new MediaRecorder(stream, { mimeType }),
 		clock: {

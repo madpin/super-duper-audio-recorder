@@ -12,6 +12,7 @@ export interface RecordedTrack {
 }
 
 export interface RecordingPorts<File extends { path: string }> {
+	probeAudioInputPermission(): Promise<void>;
 	getAudioInputDevices(): Promise<Pick<MediaDeviceInfo, 'deviceId' | 'label'>[]>;
 	getAudioStream(deviceId: string, sampleRate: number): Promise<MediaStream>;
 	isTypeSupported(mimeType: string): boolean;
