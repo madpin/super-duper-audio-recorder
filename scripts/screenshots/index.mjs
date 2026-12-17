@@ -31,8 +31,24 @@ async function prepareWindow(browser, width, height, css = '') {
         outerWidth === width && outerHeight === height && devicePixelRatio === 1, width, height));
 }
 
+// An unfocused window renders dimmed tab titles and inactive selections, and the window
+// can lose focus on a busy machine, so every capture waits until the window owns focus.
+async function focusWindow(browser) {
+    await browser.waitUntil(async () => {
+        await browser.execute(() => {
+            // macOS only hands focus to a window when the app is told to steal it from the frontmost app.
+            window.electron.remote.app.focus({ steal: true });
+            window.electron.remote.getCurrentWindow().focus();
+        });
+        return browser.execute(() => document.hasFocus());
+    }, { timeout: 15000, timeoutMsg: 'The Obsidian window did not take focus for the screenshot' });
+}
+
 async function capture(browser, directory, recordedNote) {
-    const shot = name => browser.saveScreenshot(join(directory, name + '.png'));
+    const shot = async name => {
+        await focusWindow(browser);
+        await browser.saveScreenshot(join(directory, name + '.png'));
+    };
     const command = name => browser.executeObsidianCommand(pluginId + ':' + name);
     await installMedia(browser);
     await prepareWindow(browser, 1200, 800);

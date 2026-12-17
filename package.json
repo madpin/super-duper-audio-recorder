@@ -32,7 +32,7 @@
     "@wdio/mocha-framework": "10.2.0",
     "@wdio/spec-reporter": "10.2.0",
     "builtin-modules": "3.3.0",
-    "esbuild": "0.17.3",
+    "esbuild": "0.28.2",
     "eslint": "10.17.0",
     "obsidian": "1.16.0",
     "tslib": "2.4.0",
@@ -41,6 +41,15 @@
     "vitest": "4.1.12",
     "wdio-obsidian-service": "3.5.0",
     "webdriverio": "10.2.0"
+  },
+  "overrides": {
+    "mocha": {
+      "glob": "14.0.9",
+      "minimatch": "11.0.15"
+    },
+    "readdir-glob": {
+      "minimatch": "11.0.15"
+    }
   },
   "engines": {
     "node": "^20.19.0 || ^22.13.0 || >=24"

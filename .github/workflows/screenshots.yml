@@ -29,7 +29,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .obsidian-cache
           key: obsidian-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/screenshots/index.mjs', 'package-lock.json') }}
@@ -48,7 +48,7 @@ jobs:
             herbstclient rule class=Obsidian floating=on
             npm run screenshots
           '
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-screenshots
           path: docs/images/*.png

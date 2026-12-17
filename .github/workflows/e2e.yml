@@ -19,7 +19,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .obsidian-cache
           key: obsidian-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('wdio.conf.mts', 'package-lock.json') }}
@@ -38,7 +38,7 @@ jobs:
             herbstclient rule class=Obsidian floating=on
             npm run test:e2e
           '
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: e2e-results
