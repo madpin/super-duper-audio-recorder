@@ -1,6 +1,6 @@
 # Super Duper Audio Recorder
 
-Record audio right in Obsidian and play it back from your notes. This guide covers version 1.1.2 for Obsidian desktop.
+Record audio right in Obsidian and play it back from your notes. This guide covers version 1.1.3 for Obsidian desktop.
 
 ## Features
 
@@ -15,7 +15,7 @@ In Obsidian, open **Settings > Community plugins > Browse**, search for **Super 
 
 ### Manual installation
 
-1. Download `main.js`, `manifest.json`, and `styles.css` from the [1.1.2 GitHub release](https://github.com/madpin/super-duper-audio-recorder/releases/tag/1.1.2). The stylesheet makes the recording indicator red and bold.
+1. Download `main.js`, `manifest.json`, and `styles.css` from the [1.1.3 GitHub release](https://github.com/madpin/super-duper-audio-recorder/releases/tag/1.1.3). The stylesheet makes the recording indicator red and bold.
 2. Place the three files in `<vault>/.obsidian/plugins/super-duper-audio-recorder/`.
 3. Reload Obsidian and enable **Super Duper Audio Recorder** under **Settings > Community plugins**.
 
