@@ -8,9 +8,7 @@
 
 ## No devices are listed, or the names are missing
 
-The picker and the multi-track rows list the audio inputs returned by the platform. They don’t request microphone permission themselves. If the picker finds no inputs, Obsidian shows **No audio input devices found**. If an input has no label, the picker shows `Device <deviceId>` and the settings rows show `Audio Device <deviceId>`.
-
-Check microphone access first. You can try starting and stopping a short recording with multi-track off to request access, then reopen the picker or settings tab. With multi-track on, at least one saved input must still be available.
+Obsidian may ask for microphone access when you open the input picker or multi-track settings, or when you start a multi-track recording. If devices are still missing, check microphone access in your system settings and reopen the picker or settings tab. Multi-track recording requires at least one available saved input.
 
 ## Long recordings take a lot of memory
 

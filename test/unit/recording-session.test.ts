@@ -117,9 +117,21 @@ it('a second toggle during capture setup cancels the opening and releases a late
 
 it('skips unavailable and unconfigured rows among saved inputs', async () => {
     const h = setup({ ...multi, maxTracks: 4, trackAudioSources: { 1: 'missing', 3: 'right' } });
+    h.ports.getAudioInputDevices.mockResolvedValueOnce([{ deviceId: 'other', label: 'Other mic' }]);
     await h.session.toggleRecording();
+    expect(h.ports.probeAudioInputPermission).toHaveBeenCalledOnce();
     expect(h.ports.getAudioStream.mock.calls).toEqual([['right', 44100]]);
     await h.session.toggleRecording();
+});
+
+it('reports microphone permission denial before starting any track', async () => {
+    const h = setup(multi);
+    h.ports.getAudioInputDevices.mockResolvedValueOnce([{ deviceId: '', label: '' }]);
+    h.ports.probeAudioInputPermission.mockRejectedValueOnce(new DOMException('Permission denied', 'NotAllowedError'));
+    await h.session.toggleRecording();
+    expect(h.ports.notice).toHaveBeenCalledWith('Error starting recording: Permission denied');
+    expect(h.ports.getAudioStream).not.toHaveBeenCalled();
+    expect(h.ports.updateStatus).not.toHaveBeenCalled();
 });
 
 it('reports when no multi-track input is selected', async () => {

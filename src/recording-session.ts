@@ -359,14 +359,23 @@ export class RecordingSession<File extends { path: string }> {
 	private async getRecordingDeviceIds(): Promise<string[]> {
 		if (!this.settings.enableMultiTrack) return [this.settings.audioDeviceId];
 
-		const devices = await this.ports.getAudioInputDevices();
-		const available = new Set(devices.map(device => device.deviceId));
-		const selected: string[] = [];
+		const savedIds: string[] = [];
 		for (let number = 1; number <= this.settings.maxTracks; number++) {
 			const deviceId = this.settings.trackAudioSources[number];
-			if (deviceId && available.has(deviceId)) selected.push(deviceId);
+			if (deviceId) savedIds.push(deviceId);
 		}
-		if (!selected.length) throw new Error('Select at least one available audio input in the multi-track settings');
+		const noInput = 'Select at least one available audio input in the multi-track settings';
+		if (!savedIds.length) throw new Error(noInput);
+
+		let devices = await this.ports.getAudioInputDevices();
+		if (devices.some(device => !device.deviceId || !device.label)
+			|| !savedIds.some(id => devices.some(device => device.deviceId === id))) {
+			await this.ports.probeAudioInputPermission();
+			devices = await this.ports.getAudioInputDevices();
+		}
+		const available = new Set(devices.map(device => device.deviceId));
+		const selected = savedIds.filter(id => available.has(id));
+		if (!selected.length) throw new Error(noInput);
 		return selected;
 	}
 

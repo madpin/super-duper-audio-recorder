@@ -115,15 +115,12 @@ it('known: later autosave replaces a deleted checkpoint', async () => {
     expect(h.store.delete.mock.calls).toEqual([[kept]]);
 });
 
-// src/recording-session.ts:348 — resolve saved inputs after obtaining permission when IDs are hidden.
-it.skip('known: saved inputs can start when enumeration hides IDs until capture', async () => {
+it('known: saved inputs can start when enumeration hides IDs until capture', async () => {
     const h = setup(multi);
-    const enumerate = h.ports.getAudioInputDevices.getMockImplementation();
-    if (!enumerate) throw new Error('Missing device enumeration');
-    h.ports.getAudioInputDevices.mockImplementation(async () =>
-        h.streams.length ? enumerate() : [{ deviceId: '', label: '' }]);
+    h.ports.getAudioInputDevices.mockResolvedValueOnce([{ deviceId: '', label: '' }]);
     await h.session.toggleRecording();
-    expect(h.ports.getAudioStream.mock.calls.map(([id]) => id)).toEqual(expect.arrayContaining(['left', 'right']));
+    expect(h.ports.probeAudioInputPermission).toHaveBeenCalledOnce();
+    expect(h.ports.getAudioStream.mock.calls).toEqual([['left', 44100], ['right', 44100]]);
     expect(h.ports.updateStatus).toHaveBeenLastCalledWith(RecordingStatus.Recording);
     await h.session.toggleRecording();
 });

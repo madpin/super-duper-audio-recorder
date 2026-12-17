@@ -1,7 +1,7 @@
 // Browser capture, Web Audio mixing and Obsidian editor adapters.
 import type { App, TFile } from 'obsidian';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createRecordingPorts } from '../../src/adapters';
+import { createRecordingPorts, getSelectableAudioInputDevices } from '../../src/adapters';
 import { FakeRecorder } from './fakes/session';
 
 afterEach(() => {
@@ -25,6 +25,32 @@ it('enumerates microphones and requests the chosen device and sample rate', asyn
         [{ audio: { deviceId: { exact: 'desk' }, sampleRate: 48000 } }],
         [{ audio: { deviceId: undefined, sampleRate: 44100 } }],
     ]);
+});
+
+it.each([false, true])('stops every probe track before enumerating again (enumeration fails: %s)', async fails => {
+    const hidden = { kind: 'audioinput', deviceId: '', label: '' };
+    const mic = { ...hidden, deviceId: 'desk', label: 'Desk mic' };
+    const tracks = [{ stop: vi.fn() }, { stop: vi.fn() }];
+    const enumerateDevices = vi.fn().mockResolvedValueOnce([hidden]).mockImplementationOnce(async () => {
+        for (const track of tracks) expect(track.stop).toHaveBeenCalledOnce();
+        if (fails) throw new Error('Enumeration failed');
+        return [mic];
+    });
+    const getUserMedia = vi.fn(async () => ({ getTracks: () => tracks }));
+    vi.stubGlobal('navigator', { mediaDevices: { enumerateDevices, getUserMedia } });
+
+    const devices = getSelectableAudioInputDevices();
+    if (fails) await expect(devices).rejects.toThrow('Enumeration failed');
+    else await expect(devices).resolves.toEqual([mic]);
+    expect(getUserMedia).toHaveBeenCalledExactlyOnceWith({ audio: true });
+});
+
+it('omits hidden device IDs from the picker when permission is denied', async () => {
+    vi.stubGlobal('navigator', { mediaDevices: {
+        enumerateDevices: async () => [{ kind: 'audioinput', deviceId: '', label: '' }],
+        getUserMedia: vi.fn().mockRejectedValue(new DOMException('Permission denied', 'NotAllowedError')),
+    } });
+    await expect(getSelectableAudioInputDevices()).resolves.toEqual([]);
 });
 
 it('passes the chosen stream and supported MIME type to MediaRecorder', () => {

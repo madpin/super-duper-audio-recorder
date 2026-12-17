@@ -15,14 +15,14 @@ export const twoInputs = { enableMultiTrack: true, maxTracks: 2, trackAudioSourc
 export const toggle = () => browser.executeObsidianCommand(pluginId + ':start-stop-recording');
 export const pauseResume = () => browser.executeObsidianCommand(pluginId + ':pause-resume-recording');
 
-export async function prepare(settings: Partial<AudioRecorderSettings> = {}) {
+export async function prepare(settings: Partial<AudioRecorderSettings> = {}, hideUntilCapture = false) {
     const page = browser.getObsidianPage();
     await browser.executeObsidian(async ({ app, obsidian }) => {
         await app.workspace.getActiveViewOfType(obsidian.MarkdownView)?.save();
         app.workspace.detachLeavesOfType('markdown');
     });
     await page.resetVault();
-    await installMedia(browser);
+    await installMedia(browser, hideUntilCapture);
     await browser.executeObsidian(async ({ plugins }, overrides) => {
         const plugin = plugins.superDuperAudioRecorder;
         Object.assign(plugin.settings, {
