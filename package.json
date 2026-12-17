@@ -6,11 +6,13 @@
   "scripts": {
     "dev": "node esbuild.config.mjs",
     "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
-    "lint": "eslint \"{src,test}/**/*.ts\"",
+    "lint": "eslint \"{src,test}/**/*.ts\" \"scripts/screenshots/*.mjs\"",
     "version": "node version-bump.mjs && git add manifest.json versions.json",
     "typecheck:test": "tsc -p tsconfig.test.json",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "prescreenshots": "npm run build",
+    "screenshots": "node scripts/screenshots/index.mjs"
   },
   "keywords": [],
   "author": "",

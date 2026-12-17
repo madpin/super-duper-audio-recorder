@@ -1,0 +1,10 @@
+{
+  "recordingFormat": "webm",
+  "sampleRate": 44100,
+  "saveFolder": "Recordings",
+  "audioDeviceId": "mic-0",
+  "enableMultiTrack": false,
+  "maxTracks": 2,
+  "outputMode": "single",
+  "trackAudioSources": { "1": "mic-0", "2": "mic-2" }
+}
