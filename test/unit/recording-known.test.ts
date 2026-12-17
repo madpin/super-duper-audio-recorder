@@ -1,7 +1,7 @@
 // Expected behavior for confirmed recording regressions.
 import { afterEach, expect, it, vi } from 'vitest';
 import { RecordingStatus } from '../../src/ports';
-import { deferred, multi, setup, tick } from './fakes/session';
+import { deferred, minute, multi, setup, tick } from './fakes/session';
 
 afterEach(() => vi.useRealTimers());
 
@@ -84,6 +84,19 @@ it('stops and saves all tracks when one input ends', async () => {
     }
     const inputEnded = 'Recording stopped because an audio input ended. Saving captured audio';
     expect(h.ports.notice.mock.calls.filter(([message]) => message === inputEnded)).toHaveLength(1);
+});
+
+it.each(['rotation', 'unload'] as const)('does not report an ended input when the session stops recorders on %s', async action => {
+    const h = setup({ ...multi, splitFileDuration: action === 'rotation' ? 1 : 0 });
+    await h.session.toggleRecording();
+    h.recorders.forEach(recorder => recorder.emit('audio'));
+    if (action === 'rotation') await tick(minute);
+    else h.session.unload();
+    await tick(0);
+    const notices = h.ports.notice.mock.calls.map(([message]) => message);
+    expect(notices.some(message => message.includes('input ended'))).toBe(false);
+    expect(h.paths()).toHaveLength(2);
+    await h.session.toggleRecording();
 });
 
 // src/recording-session.ts:182 — recreate a missing checkpoint on the next write.
