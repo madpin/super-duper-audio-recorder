@@ -1,0 +1,82 @@
+// Rolling checkpoints and their lifetime across final writes and segment boundaries.
+import { afterEach, expect, it, vi } from 'vitest';
+import { deferred, multi, setup, stamp, tick } from './fakes/session';
+
+afterEach(() => vi.useRealTimers());
+
+it('overwrites each checkpoint and keeps it until the segment final writes finish', async () => {
+    const h = setup({ ...multi, autoSaveInterval: 1 });
+    await h.session.toggleRecording();
+    h.recorders.forEach((r, i) => r.emit(String(i)));
+    await tick();
+    const checkpoints = ['track-1-DeskMic', 'track-2-USB2'].map(track =>
+        `Notes/Audio/meeting-${track}-${stamp}-autosave.webm`);
+    expect(h.paths()).toEqual(checkpoints);
+    h.recorders.forEach(r => r.emit('more'));
+    await tick();
+    expect(h.paths()).toEqual(checkpoints);
+    expect(checkpoints.map(h.audio)).toEqual(['0more', '1more']);
+    await tick();
+    expect(h.store.modifyBinary).toHaveBeenCalledTimes(2);
+
+    const gate = deferred<void>();
+    h.store.createBinary.mockImplementationOnce(async (...args) => { await gate.promise; return h.createFile(...args); });
+    const stopping = h.session.toggleRecording();
+    await tick(0);
+    expect(h.store.createBinary).toHaveBeenCalledTimes(3);
+    expect(h.paths()).toEqual(checkpoints);
+    gate.resolve();
+    await stopping;
+    expect(h.store.delete).toHaveBeenCalledTimes(2);
+    expect(h.paths().some(path => path.includes('autosave'))).toBe(false);
+    expect(h.paths().map(h.audio)).toEqual(['0more', '1more']);
+});
+
+it('creates fresh checkpoints for the next segment on the same input', async () => {
+    const h = setup({ autoSaveInterval: 1, splitFileDuration: 2 });
+    await h.session.toggleRecording();
+    h.recorders[0].emit('old');
+    await tick();
+    const [first] = h.paths();
+    await tick();
+    expect(h.files.has(first)).toBe(false);
+    h.recorders[1].emit('new');
+    await tick();
+    const checkpoints = h.paths().filter(path => path.includes('autosave'));
+    expect(checkpoints).toEqual(['Notes/Audio/meeting-track-1-DefaultDevice-1970-01-01T00-02-00-000Z-autosave.webm']);
+    expect(h.audio(checkpoints[0])).toBe('new');
+    await h.session.toggleRecording();
+});
+
+it('keeps both checkpoints and links the successful final file after a partial save', async () => {
+    const h = setup({ ...multi, autoSaveInterval: 1 });
+    await h.session.toggleRecording();
+    h.recorders.forEach((r, i) => r.emit(String(i)));
+    await tick();
+    const copies = h.paths();
+    h.store.createBinary.mockRejectedValueOnce(new Error('disk full'));
+    await h.session.toggleRecording();
+    expect(copies.map(h.audio)).toEqual(['0', '1']);
+    expect(h.store.delete).not.toHaveBeenCalled();
+    expect(h.ports.notice).toHaveBeenCalledWith(`Final save incomplete. Autosave copies kept at ${copies.join(', ')}`);
+    expect(h.ports.insertFileLinks).toHaveBeenCalledWith([h.paths()[2]]);
+});
+
+it('waits for an in-flight checkpoint before cleaning it up at stop', async () => {
+    const h = setup({ autoSaveInterval: 1 });
+    const gate = deferred<void>();
+    h.store.createBinary.mockImplementationOnce(async (...args) => { await gate.promise; return h.createFile(...args); });
+    await h.session.toggleRecording();
+    h.recorders[0].emit('checkpoint');
+    await tick();
+    h.recorders[0].emit(' and tail');
+    await tick();
+    const stopping = h.session.toggleRecording();
+    await tick(0);
+    expect(h.store.createBinary).toHaveBeenCalledTimes(1);
+    expect(h.store.delete).not.toHaveBeenCalled();
+    gate.resolve();
+    await stopping;
+    expect(h.store.delete).toHaveBeenCalledOnce();
+    expect(h.paths().map(h.audio)).toEqual(['checkpoint and tail']);
+});

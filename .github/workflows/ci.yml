@@ -21,4 +21,4 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm run typecheck:test
-      - run: npm test
+      - run: npm run test:coverage

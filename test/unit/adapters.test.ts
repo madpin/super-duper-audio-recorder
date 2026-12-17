@@ -1,0 +1,133 @@
+// Browser capture, Web Audio mixing and Obsidian editor adapters.
+import type { App } from 'obsidian';
+import { afterEach, expect, it, vi } from 'vitest';
+import { createRecordingPorts } from '../../src/adapters';
+import { FakeRecorder } from './fakes/session';
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+});
+
+function ports() { return createRecordingPorts({} as App, vi.fn()); }
+
+it('enumerates microphones and requests the chosen device and sample rate', async () => {
+    const mic = { deviceId: 'desk', kind: 'audioinput' };
+    const getUserMedia = vi.fn();
+    vi.stubGlobal('navigator', { mediaDevices: {
+        enumerateDevices: async () => [mic, { kind: 'audiooutput' }], getUserMedia,
+    } });
+    const adapter = ports();
+    expect(await adapter.getAudioInputDevices()).toEqual([mic]);
+    await adapter.getAudioStream('desk', 48000);
+    await adapter.getAudioStream('', 44100);
+    expect(getUserMedia.mock.calls).toEqual([
+        [{ audio: { deviceId: { exact: 'desk' }, sampleRate: 48000 } }],
+        [{ audio: { deviceId: undefined, sampleRate: 44100 } }],
+    ]);
+});
+
+it('passes the chosen stream and supported MIME type to MediaRecorder', () => {
+    class Recorder extends FakeRecorder {
+        static isTypeSupported = vi.fn(() => true);
+        constructor(readonly stream: MediaStream, readonly options: MediaRecorderOptions) { super(); }
+    }
+    vi.stubGlobal('MediaRecorder', Recorder);
+    const adapter = ports();
+    const stream = {} as MediaStream;
+    const type = 'audio/ogg;codecs=opus';
+    expect(adapter.isTypeSupported(type)).toBe(true);
+    expect(Recorder.isTypeSupported).toHaveBeenCalledWith(type);
+    expect(adapter.createRecorder(stream, type)).toMatchObject({ stream, options: { mimeType: type } });
+});
+
+it('writes ordered embeds into the active editor', () => {
+    const editor = { replaceSelection: vi.fn() };
+    const getActiveViewOfType = vi.fn().mockReturnValueOnce({ editor }).mockReturnValue(null);
+    const adapter = createRecordingPorts({ workspace: { getActiveViewOfType } } as unknown as App, vi.fn());
+    adapter.insertFileLinks(['second.wav', 'first.wav']);
+    adapter.insertFileLinks(['other.wav']);
+    expect(editor.replaceSelection.mock.calls).toEqual([['![[second.wav]]\n![[first.wav]]\n']]);
+});
+
+it('uses the browser clock and cancels repeating callbacks', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    vi.stubGlobal('window', globalThis);
+    const { clock } = ports();
+    const callback = vi.fn();
+    expect(clock.now()).toEqual(new Date(0));
+    const id = clock.setInterval(callback, 20);
+    await vi.advanceTimersByTimeAsync(40);
+    clock.clearInterval(id);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(callback).toHaveBeenCalledTimes(2);
+});
+
+function decoder() {
+    const close = vi.fn();
+    const decodeAudioData = vi.fn(async (data: ArrayBuffer) => ({ duration: data.byteLength / 8 }));
+    class Context {
+        sampleRate = 8;
+        close = close;
+        decodeAudioData = decodeAudioData;
+    }
+    vi.stubGlobal('window', { AudioContext: Context });
+    return { close, decodeAudioData };
+}
+
+it('decodes nonempty inputs and renders them together as a stereo WAV of the longest duration', async () => {
+    const { close, decodeAudioData } = decoder();
+    const sources: { buffer?: unknown; connect: ReturnType<typeof vi.fn>; start: ReturnType<typeof vi.fn> }[] = [];
+    const destination = {};
+    class Offline {
+        destination = destination;
+        constructor(readonly numberOfChannels: number, readonly length: number, readonly sampleRate: number) {}
+        createBufferSource() {
+            const source = { connect: vi.fn(), start: vi.fn() };
+            sources.push(source);
+            return source;
+        }
+        async startRendering() { return { ...this, getChannelData: () => new Float32Array(this.length) }; }
+    }
+    vi.stubGlobal('OfflineAudioContext', Offline);
+    const tracks = ['one', '', 'longer'].map(text => ({ deviceId: text, chunks: text ? [new Blob([text])] : [] }));
+    const wav = await ports().mergeAudioTracks(tracks, 'webm');
+    expect(decodeAudioData).toHaveBeenCalledTimes(2);
+    expect(close).toHaveBeenCalledOnce();
+    expect(sources.map(source => source.buffer)).toEqual([{ duration: 3 / 8 }, { duration: 6 / 8 }]);
+    for (const source of sources) {
+        expect(source.connect).toHaveBeenCalledWith(destination);
+        expect(source.start).toHaveBeenCalledWith(0);
+    }
+    expect(wav.type).toBe('audio/wav');
+    expect(wav.size).toBe(44 + 2 * 2 * 6);
+    expect(await wav.slice(0, 4).text()).toBe('RIFF');
+});
+
+it('closes the decoder when decoding fails or all inputs are empty', async () => {
+    const { close, decodeAudioData } = decoder();
+    decodeAudioData.mockRejectedValueOnce(new Error('invalid container'));
+    await expect(ports().mergeAudioTracks([{ deviceId: '', chunks: [new Blob(['audio'])] }], 'wav'))
+        .rejects.toThrow('invalid container');
+    await expect(ports().mergeAudioTracks([], 'webm')).rejects.toThrow('No audio data recorded');
+    expect(close).toHaveBeenCalledTimes(2);
+});
+
+it.each([true, false])('rechecks folder existence after a creation error (exists = %s)', async exists => {
+    const data = new ArrayBuffer(8);
+    const vault = {
+        adapter: { exists: vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(exists).mockResolvedValue(false) },
+        createFolder: vi.fn().mockRejectedValue(new Error('could not create folder')),
+        createBinary: vi.fn(async (path: string) => ({ path })),
+    };
+    const adapter = createRecordingPorts({ vault } as unknown as App, vi.fn());
+    const write = adapter.vault.createAudioFile('Audio', 'take?.webm', data);
+    if (exists) {
+        await expect(write).resolves.toEqual({ path: 'Audio/take-.webm' });
+        expect(vault.createBinary).toHaveBeenCalledWith('Audio/take-.webm', data);
+    } else {
+        await expect(write).rejects.toThrow('could not create folder');
+        expect(vault.createBinary).not.toHaveBeenCalled();
+    }
+});
