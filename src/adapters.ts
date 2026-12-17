@@ -80,14 +80,14 @@ async function ensureSaveFolder(vault: Vault, folder: string) {
 	}
 }
 
-async function createAudioFile(vault: Vault, saveFolder: string, fileName: string, arrayBuffer: ArrayBuffer) {
+async function createAudioFile(vault: Vault, saveFolder: string, fileName: string, arrayBuffer: ArrayBuffer, creating: Set<string>) {
 	const folder = normalizePath(saveFolder);
 	await ensureSaveFolder(vault, folder);
 	let sanitizedFileName = fileName.replace(/[\\\\/:*?"<>|]/g, '-');
 	let filePath = normalizePath(folder + '/' + sanitizedFileName);
 
 	let counter = 1;
-	while (await vault.adapter.exists(filePath)) {
+	while (await vault.adapter.exists(filePath) || creating.has(filePath)) {
 		const parts = sanitizedFileName.split('.');
 		const ext = parts.pop();
 		const name = parts.join('.');
@@ -96,7 +96,12 @@ async function createAudioFile(vault: Vault, saveFolder: string, fileName: strin
 		counter++;
 	}
 
-	return vault.createBinary(filePath, arrayBuffer);
+	creating.add(filePath);
+	try {
+		return await vault.createBinary(filePath, arrayBuffer);
+	} finally {
+		creating.delete(filePath);
+	}
 }
 
 function insertFileLinks(app: App, fileLinks: string[]) {
@@ -109,6 +114,7 @@ function insertFileLinks(app: App, fileLinks: string[]) {
 
 export function createRecordingPorts(app: App, updateStatus: (status: RecordingStatus) => void): RecordingPorts<TFile> {
 	const vault = app.vault;
+	const creating = new Set<string>();
 	return {
 		getAudioStream,
 		getAudioInputDevices,
@@ -121,7 +127,8 @@ export function createRecordingPorts(app: App, updateStatus: (status: RecordingS
 			clearInterval: timer => clearInterval(timer)
 		},
 		vault: {
-			createAudioFile: (folder, name, data) => createAudioFile(vault, folder, name, data),
+			createAudioFile: (folder, name, data) => createAudioFile(vault, folder, name, data, creating),
+			isCreating: path => creating.has(path),
 			isCurrent: file => vault.getAbstractFileByPath(file.path) === file,
 			modifyBinary: (file, data) => vault.modifyBinary(file, data),
 			delete: file => vault.delete(file)

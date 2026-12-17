@@ -30,6 +30,8 @@ Click the microphone icon again to stop. The status bar shows **Saving recording
 
 ![Weekly sync note after stopping, with a 45-second audio player below its Recording heading](docs/images/note-with-recording.png)
 
+Choose **Delete recording** from an audio file's explorer context menu or from the editor context menu with the cursor inside a `![[...]]` embed. Confirmation names the note whose embeds will be removed and lists other notes linking to the file. Deletion removes matching `![[...]]` embeds from the most recently used open note (the one under the cursor for the editor menu) and leaves Markdown-style `![](...)` embeds and plain `[[...]]` links alone. The menu hides deletion for recordings being recorded, autosaved, or saved.
+
 ### Command palette
 
 Search for **Super Duper Audio Recorder** to find these commands.

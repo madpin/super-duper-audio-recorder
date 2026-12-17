@@ -15,6 +15,7 @@ it('shows recording, paused, saving and idle text through the registered command
     const bar = { setText: vi.fn(), addClass: vi.fn(), removeClass: vi.fn() };
     const ribbon = { setAttribute: vi.fn(), addClass: vi.fn(), removeClass: vi.fn() };
     Object.assign(plugin, {
+        app: { workspace: { on: vi.fn() } }, registerEvent: vi.fn(),
         addCommand: ({ id, callback }: { id: string; callback: () => Promise<void> }) => commands.set(id, callback),
         addRibbonIcon: () => ribbon, addSettingTab: vi.fn(), addStatusBarItem: () => bar,
     });

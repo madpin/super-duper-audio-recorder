@@ -17,3 +17,7 @@ export function setIcon(): void {}
 export function normalizePath(path: string): string {
     return path;
 }
+
+export function parseLinktext(linktext: string): { path: string } {
+    return { path: linktext.split('#', 1)[0] };
+}

@@ -282,3 +282,33 @@ it('allows the browser default capture format for WAV conversion', async () => {
     expect(h.paths().map(h.audio)).toEqual(['converted']);
     expect(h.ports.mergeAudioTracks).not.toHaveBeenCalled();
 });
+
+it('keeps the first output busy while the second track is saving and releases both after linking', async () => {
+    const h = setup(multi);
+    const secondWrite = deferred<void>();
+    h.store.createBinary.mockImplementationOnce(h.createFile).mockImplementationOnce(async (...args) => {
+        await secondWrite.promise;
+        return h.createFile(...args);
+    });
+    await h.session.toggleRecording();
+    h.recorders.forEach(recorder => recorder.emit('audio'));
+
+    const saving = h.session.toggleRecording();
+    await tick(0);
+    expect(h.store.createBinary).toHaveBeenCalledTimes(2);
+    const first = h.files.get(h.paths()[0]);
+    if (!first) throw new Error('Missing first output');
+    expect(h.session.isFileBusy(first)).toBe(true);
+    const busyWhenLinked: boolean[] = [];
+    h.ports.insertFileLinks.mockImplementation(paths => {
+        for (const path of paths) {
+            const file = h.files.get(path);
+            busyWhenLinked.push(!!file && h.session.isFileBusy(file));
+        }
+    });
+
+    secondWrite.resolve();
+    await saving;
+    expect(busyWhenLinked).toEqual([true, true]);
+    expect([...h.files.values()].map(file => h.session.isFileBusy(file))).toEqual([false, false]);
+});
