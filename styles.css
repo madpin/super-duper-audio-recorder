@@ -11,3 +11,11 @@ If your plugin does not need CSS, delete this file.
     color: red;
     font-weight: bold;
 }
+
+.sdar-recording-ribbon.sdar-ribbon-recording {
+    color: var(--color-red);
+}
+
+.sdar-recording-ribbon.sdar-ribbon-saving {
+    opacity: 0.5;
+}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { browser } from '@wdio/globals';
-import { files, noteText, prepare, start, stop, twoInputs, waitStatus } from './helpers';
+import { files, noteText, prepare, start, stop, twoInputs, waitRibbon, waitStatus } from './helpers';
 
 async function readHeader(path: string) {
     const bytes = await browser.executeObsidian(async ({ app }, path) => {
@@ -25,6 +25,7 @@ describe('Recording into a note', () => {
         await start();
         await browser.execute(() => { window.dispatchEvent(new Event('end-test-input')); });
         await waitStatus('', false);
+        await waitRibbon('mic', 'Start/Stop Recording');
         const recordings = await files();
         assert.equal(recordings.length, 1);
         assert.equal((await readHeader(recordings[0].path)).readUInt32BE(), 0x1a45dfa3);

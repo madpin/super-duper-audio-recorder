@@ -13,9 +13,10 @@ it('shows recording, paused, saving and idle text through the registered command
     const plugin = new AudioRecorderPlugin({} as App, {} as PluginManifest);
     const commands = new Map<string, () => Promise<void>>();
     const bar = { setText: vi.fn(), addClass: vi.fn(), removeClass: vi.fn() };
+    const ribbon = { setAttribute: vi.fn(), addClass: vi.fn(), removeClass: vi.fn() };
     Object.assign(plugin, {
         addCommand: ({ id, callback }: { id: string; callback: () => Promise<void> }) => commands.set(id, callback),
-        addRibbonIcon: vi.fn(), addSettingTab: vi.fn(), addStatusBarItem: () => bar,
+        addRibbonIcon: () => ribbon, addSettingTab: vi.fn(), addStatusBarItem: () => bar,
     });
     await plugin.onload();
     const toggle = commands.get('start-stop-recording');
