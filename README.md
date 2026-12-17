@@ -1,82 +1,60 @@
-# 🎙️ Super Duper Audio Recorder Plugin for Obsidian
+# Super Duper Audio Recorder
 
-Welcome to the coolest Obsidian plugin this side of the digital universe! 🚀
+Record audio right in Obsidian and play it back from your notes. This guide covers version 1.1.2 for Obsidian desktop.
 
-## 📜 Table of Contents
-- [🎙️ Super Duper Audio Recorder Plugin for Obsidian](#️-super-duper-audio-recorder-plugin-for-obsidian)
-  - [📜 Table of Contents](#-table-of-contents)
-  - [Introduction](#introduction)
-  - [🌟 Features](#-features)
-  - [Installation](#installation)
-  - [Usage](#usage)
-  - [Configuration](#configuration)
-  - [FAQ](#faq)
-  - [Contributing](#contributing)
-  - [License](#license)
-  - [Support](#support)
+## Features
 
-## Introduction
-
-Ever felt like the core audio recorder in Obsidian was playing hard to get? Well, fret no more! Our Super Duper Audio Recorder is here to save the day (and your sanity)! This plugin enhances your audio recording experience in Obsidian by adding folder selection, audio source options, pause functionality, and multi-track recording.
-
-## 🌟 Features
-
-- 📂 **Folder Selection**: Choose where your audio gems get stored. No more "Where Did I Put That Recording?" game!
-- 🎚️ **Audio Source Picker**: Select your preferred microphone or input device.
-- ⏯️ **Pause and Resume**: Take a breather without stopping your recording session.
-- 🎭 **Multi-Track Recording**: Create separate tracks for different speakers or instruments.
-- ⏱️ **Custom Duration**: Set your recording time or go wild with unlimited recording.
-- 🎨 **Sleek UI**: Because even your recording interface deserves to look good.
+- Start and stop from the microphone ribbon icon. Pause and resume from the command palette.
+- Choose your audio input, recording format, sample rate, and vault folder.
+- Capture up to eight tracks and save them as a combined WAV or separate files.
+- Keep rolling autosaves and split long sessions into shorter files.
 
 ## Installation
 
-1. Open Obsidian Settings
-2. Navigate to Community Plugins and disable Safe Mode
-3. Click Browse and search for "Super Duper Audio Recorder"
-4. Click Install
-5. Once installed, enable the plugin
-6. Start recording like a pro!
+In Obsidian, open **Settings > Community plugins > Browse**, search for **Super Duper Audio Recorder**, then select **Install** and **Enable**. If prompted, select **Turn on community plugins** first. [Community plugin listing](https://community.obsidian.md/plugins/super-duper-audio-recorder)
+
+### Manual installation
+
+1. Download `main.js`, `manifest.json`, and `styles.css` from the [1.1.2 GitHub release](https://github.com/madpin/super-duper-audio-recorder/releases/tag/1.1.2). The stylesheet makes the recording indicator red and bold.
+2. Place the three files in `<vault>/.obsidian/plugins/super-duper-audio-recorder/`.
+3. Reload Obsidian and enable **Super Duper Audio Recorder** under **Settings > Community plugins**.
 
 ## Usage
 
-1. Click the microphone icon in the left ribbon or use the command palette
-2. Select your desired folder and audio source
-3. Hit that record button and speak your brilliant thoughts
-4. Use the pause button to temporarily halt recording when needed
-5. For multi-track recording, select "Add Track" to create a new track
-6. Stop when you're done and find your recording(s) in the selected folder
+Click the microphone icon in the left ribbon to start. The bottom-right status bar shows a red **Recording** indicator while you record.
 
-## Configuration
+![Weekly sync note with a red Recording indicator at the bottom right of Obsidian](docs/images/recording.png)
 
-Visit the plugin settings to:
-- Set default save location
-- Choose preferred audio format
-- Adjust recording quality
-- Customize hotkeys
-- Configure multi-track settings
+Click the microphone icon again to stop. The status bar shows **Saving recording…** while the files finish saving, then clears. For each file saved, the plugin inserts an Obsidian audio embed (one per line) at the cursor in the Markdown editor that's active at save time. If text is selected, the embeds replace it. With no active Markdown editor, the files are still saved and no embeds are inserted.
 
-## FAQ
+![Weekly sync note after stopping, with a 45-second audio player below its Recording heading](docs/images/note-with-recording.png)
 
-Q: Can I pause my recording mid-session?
-A: Absolutely! Just hit the pause button, grab a coffee, and resume when you're ready.
+### Command palette
 
-Q: How many tracks can I record simultaneously?
-A: You can create multiple tracks, perfect for podcasts or band practice sessions!
+Search for **Super Duper Audio Recorder** to find these commands.
 
-Q: Will this make me sound like Morgan Freeman?
-A: While we can't promise voice transformation, your ideas will sound equally epic!
+| Command | What it does |
+| --- | --- |
+| **Start/Stop Recording** (`start-stop-recording`) | Starts or stops recording, just like the ribbon icon. |
+| **Pause/Resume Recording** (`pause-resume-recording`) | Pauses all active tracks or resumes them. While paused, the status bar shows **Recording paused** in red. |
+| **Select Audio Input Device** (`select-audio-input-device`) | Opens the input picker. Choose a device and click **Select** to use it for subsequent recordings with multi-track off. With multi-track on, set the input for each track in the plugin settings. |
 
-## Contributing
+![Command palette filtered to “super duper,” showing the start/stop, pause/resume, and input device commands](docs/images/command-palette.png)
 
-Found a bug? Have a feature idea? We'd love your input!
+### Where recordings go
 
-1. Fork the repository
-2. Create your feature branch
-3. Commit your changes
-4. Push to the branch
-5. Open a pull request
+The plugin saves to **Save folder** in your vault. If it’s blank (the default), files go in the vault root. The default **File prefix** is `recording`.
 
-Don't forget to add yourself to the list of contributors!
+With the default **Single File** output, the filename is `<prefix>-combined-<timestamp>.wav`. Separate files use `<prefix>-<source>-<timestamp>.<format>` when one input is recorded, or `<prefix>-track-<n>-<source>-<timestamp>.<format>` when more than one is. Final filenames use a UTC timestamp taken at save time, for example `2026-12-17T18-33-00-000Z`.
+
+## Documentation
+
+Open **Settings > Super Duper Audio Recorder** to configure the plugin. The screenshot uses a demo save folder called `Recordings`.
+
+![Plugin settings showing WebM, 44100 Hz, the demo Recordings folder, and multi-track turned off](docs/images/settings.png)
+
+- [Settings reference](docs/settings.md)
+- [Troubleshooting](docs/troubleshooting.md)
 
 ## License
 
