@@ -1,7 +1,7 @@
 // Expected behavior for confirmed recording regressions.
 import { afterEach, expect, it, vi } from 'vitest';
 import { RecordingStatus } from '../../src/ports';
-import { deferred, multi, setup, tick } from './fakes/session';
+import { deferred, minute, multi, setup, tick } from './fakes/session';
 
 afterEach(() => vi.useRealTimers());
 
@@ -33,8 +33,7 @@ it('known: WAV merge fallback names raw recordings for their capture container',
     expect(h.paths()[0]).toMatch(/\.webm$/);
 });
 
-// src/recording-session.ts:206 — carry the size-limit flag into the in-flight rotation failure handler.
-it.skip('known: size limit reached during a failed timed split stops and saves', async () => {
+it('known: size limit reached during a failed timed split stops and saves', async () => {
     const h = setup({ splitFileDuration: 1 }, 3);
     await h.session.toggleRecording();
     const capture = deferred<MediaStream>();
@@ -57,8 +56,7 @@ it('known: a silent earlier track preserves later track numbers', async () => {
     expect(h.paths()[0]).toContain('-track-2-USB2-');
 });
 
-// src/recording-session.ts:105 — finalize the active segment on an unsolicited recorder stop.
-it.skip('known: unexpected recorder stop finalizes the active segment', async () => {
+it('known: unexpected recorder stop finalizes the active segment', async () => {
     const h = setup();
     await h.session.toggleRecording();
     h.recorders[0].pending = 'tail';
@@ -66,6 +64,39 @@ it.skip('known: unexpected recorder stop finalizes the active segment', async ()
     await tick(0);
     expect(h.ports.updateStatus).toHaveBeenLastCalledWith(RecordingStatus.Idle);
     expect(h.paths().map(h.audio)).toEqual(['tail']);
+    expect(h.ports.notice).toHaveBeenCalledWith('Recording stopped because an audio input ended. Saving captured audio');
+});
+
+it('stops and saves all tracks when one input ends', async () => {
+    const h = setup(multi);
+    await h.session.toggleRecording();
+    const [left, right] = h.recorders;
+    left.pending = 'left';
+    right.pending = 'right';
+    left.stop();
+    await tick(0);
+    expect(right.state).toBe('inactive');
+    expect(h.paths().map(h.audio)).toEqual(['left', 'right']);
+    expect(h.ports.insertFileLinks).toHaveBeenCalledWith(h.paths());
+    expect(h.ports.updateStatus).toHaveBeenLastCalledWith(RecordingStatus.Idle);
+    for (const stream of h.streams) {
+        for (const track of stream.getTracks()) expect(track.stop).toHaveBeenCalledOnce();
+    }
+    const inputEnded = 'Recording stopped because an audio input ended. Saving captured audio';
+    expect(h.ports.notice.mock.calls.filter(([message]) => message === inputEnded)).toHaveLength(1);
+});
+
+it.each(['rotation', 'unload'] as const)('does not report an ended input when the session stops recorders on %s', async action => {
+    const h = setup({ ...multi, splitFileDuration: action === 'rotation' ? 1 : 0 });
+    await h.session.toggleRecording();
+    h.recorders.forEach(recorder => recorder.emit('audio'));
+    if (action === 'rotation') await tick(minute);
+    else h.session.unload();
+    await tick(0);
+    const notices = h.ports.notice.mock.calls.map(([message]) => message);
+    expect(notices.some(message => message.includes('input ended'))).toBe(false);
+    expect(h.paths()).toHaveLength(2);
+    await h.session.toggleRecording();
 });
 
 // src/recording-session.ts:182 — recreate a missing checkpoint on the next write.

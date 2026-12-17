@@ -22,6 +22,7 @@ interface RecordingSegment<File> {
 	tracks: RecordingTrack<File>[];
 	timestamp: string;
 	autosaveErrorShown?: boolean;
+	sizeLimitReached?: boolean;
 }
 
 export class RecordingSession<File extends { path: string }> {
@@ -107,7 +108,12 @@ export class RecordingSession<File extends { path: string }> {
 			for (const { deviceId, stream } of segment.streams) {
 				const recorder = this.ports.createRecorder(stream, mimeType);
 				const stopped = new Promise<void>(resolve => {
-					recorder.addEventListener('stop', () => resolve(), { once: true });
+					recorder.addEventListener('stop', () => {
+						resolve();
+						if (this.recording !== segment) return;
+						this.ports.notice('Recording stopped because an audio input ended. Saving captured audio');
+						void this.stopRecording(false);
+					}, { once: true });
 				});
 				const track: RecordingTrack<File> = { deviceId, chunks: [], recorder, stopped, size: 0 };
 				segment.tracks.push(track);
@@ -115,7 +121,7 @@ export class RecordingSession<File extends { path: string }> {
 					if (data.size === 0) return;
 					track.chunks.push(data);
 					track.size += data.size;
-					if (track.size > this.maxFileSize && this.recording === segment) {
+					if (track.size > this.maxFileSize && recorder.state !== 'inactive' && this.recording === segment) {
 						void this.splitRecording(true);
 					}
 				};
@@ -208,7 +214,9 @@ export class RecordingSession<File extends { path: string }> {
 
 	private async splitRecording(sizeLimitReached = false) {
 		const previous = this.recording;
-		if (!previous || this.opening || this.recordingStatus !== RecordingStatus.Recording) return;
+		if (!previous) return;
+		if (sizeLimitReached) previous.sizeLimitReached = true;
+		if (this.opening || this.recordingStatus !== RecordingStatus.Recording) return;
 
 		try {
 			this.log('Splitting recording...');
@@ -216,7 +224,7 @@ export class RecordingSession<File extends { path: string }> {
 			if (segment && this.recording === segment) this.startTimers();
 		} catch (error) {
 			this.log(`Error in splitRecording: ${error}`, true);
-			if (sizeLimitReached && this.recording === previous) {
+			if (previous.sizeLimitReached && this.recording === previous) {
 				this.ports.notice(`Could not split recording at the file size limit. Saving captured audio: ${error.message}`);
 				await this.stopRecording(false);
 			} else {
