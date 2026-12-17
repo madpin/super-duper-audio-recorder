@@ -1,6 +1,6 @@
-import { App, Editor, MarkdownView, Modal, normalizePath, Notice, Plugin, Setting, TFile } from 'obsidian';
+import { App, MarkdownView, Modal, normalizePath, Notice, Plugin, Setting } from 'obsidian';
 import { AudioRecorderSettingTab } from './settings-tab';
-import { AudioRecorderSettings, DEFAULT_SETTINGS } from './settings';
+import { AudioRecorderSettings, getDefaultSettings } from './settings';
 import { bufferToWave } from './wav-exporter';
 
 enum RecordingStatus {
@@ -17,7 +17,7 @@ class AudioRecorderPlugin extends Plugin {
 	private recordingStatus: RecordingStatus = RecordingStatus.Idle;
 	private autoSaveTimer: number | null = null;
 	private splitTimer: number | null = null;
-	private recordingStartTime: number = 0;
+	private recordingStartTime = 0;
 	private currentRecordingSize: number[] = [];
 	private readonly MAX_FILE_SIZE = 500 * 1024 * 1024; // 500MB threshold for automatic split
 
@@ -35,7 +35,7 @@ class AudioRecorderPlugin extends Plugin {
 	}
 
 	async loadSettings() {
-		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+		this.settings = Object.assign(getDefaultSettings(), await this.loadData());
 	}
 
 	async saveSettings() {
@@ -65,7 +65,7 @@ class AudioRecorderPlugin extends Plugin {
 		this.updateStatusBar();
 	}
 
-	private log(message: string, isError: boolean = false) {
+	private log(message: string, isError = false) {
 		if (this.settings.debug || isError) {
 			console.log(`[AudioRecorder${isError ? ' ERROR' : ' Debug'}] ${message}`);
 		}
@@ -178,7 +178,7 @@ class AudioRecorderPlugin extends Plugin {
 		await this.startRecording();
 	}
 
-	private async stopRecording(showNotice: boolean = true) {
+	private async stopRecording(showNotice = true) {
 		try {
 			this.stopTimers();
 			await Promise.all(this.recorders.map(recorder => {
@@ -239,7 +239,7 @@ class AudioRecorderPlugin extends Plugin {
 		return devices.filter(device => device.kind === 'audioinput');
 	}
 
-	private async saveRecording(isAutoSave: boolean = false) {
+	private async saveRecording(isAutoSave = false) {
 		const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
 		const suffix = isAutoSave ? '-autosave' : '';
 		const fileLinks: string[] = [];
@@ -281,7 +281,8 @@ class AudioRecorderPlugin extends Plugin {
 	}
 
 	private async mergeAudioTracks(): Promise<Blob> {
-		const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+		const audioWindow = window as Window & { webkitAudioContext?: typeof AudioContext };
+		const audioContext = new (window.AudioContext || audioWindow.webkitAudioContext)();
 		const buffers = await Promise.all(this.audioChunks.map(async (chunks) => {
 			if (chunks.length === 0) return null;
 			const blob = new Blob(chunks, { type: `audio/${this.settings.recordingFormat}` });
