@@ -9,7 +9,7 @@ describe('Pause and resume', () => {
         await waitRibbon('square', 'Stop recording');
         await pauseResume();
         await waitStatus('Recording paused 🎙️', true);
-        await waitRibbon('pause', 'Recording paused. Stop recording');
+        await waitRibbon('pause', 'Stop recording (paused)');
         await pauseResume();
         await waitStatus('Recording 🎙️...', true);
         await waitRibbon('square', 'Stop recording');
