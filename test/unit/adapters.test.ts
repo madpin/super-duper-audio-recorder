@@ -168,3 +168,17 @@ it.each([true, false])('rechecks folder existence after a creation error (exists
         expect(vault.createBinary).not.toHaveBeenCalled();
     }
 });
+
+it('converts a single decoded track to WAV with its original channel count', async () => {
+    const { close, decodeAudioData } = decoder();
+    const buffer = {
+        duration: 0.25, numberOfChannels: 1, sampleRate: 8, length: 2,
+        getChannelData: () => new Float32Array([0.25, -0.25]),
+    };
+    decodeAudioData.mockResolvedValue(buffer);
+    const wav = await ports().convertAudioToWav(new Blob(['captured'], { type: 'audio/webm' }));
+    expect(close).toHaveBeenCalledOnce();
+    expect(wav.type).toBe('audio/wav');
+    expect(wav.size).toBe(48);
+    expect(await wav.slice(0, 4).text()).toBe('RIFF');
+});

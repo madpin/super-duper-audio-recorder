@@ -22,14 +22,15 @@ it('known: kept-autosave notice lists only surviving files', async () => {
     expect(h.ports.notice).toHaveBeenCalledWith(`Final save incomplete. Autosave copies kept at ${kept.path}`);
 });
 
-it('known: WAV merge fallback names raw recordings for their capture container', async () => {
+it('known: WAV conversion fallback names raw recordings for their capture container', async () => {
     const h = setup({ outputMode: 'single', recordingFormat: 'wav' });
-    h.ports.mergeAudioTracks.mockRejectedValue(new Error('decode failed'));
+    h.ports.convertAudioToWav.mockRejectedValue(new Error('decode failed'));
     await h.session.toggleRecording();
     h.recorders[0].emit('raw');
     await h.session.toggleRecording();
     expect(h.paths().map(h.audio)).toEqual(['raw']);
     expect(h.paths()[0]).toMatch(/\.webm$/);
+    expect(h.ports.notice).toHaveBeenCalledWith('Could not convert recording to WAV. Saving captured audio: decode failed');
 });
 
 it('known: size limit reached during a failed timed split stops and saves', async () => {
@@ -47,12 +48,13 @@ it('known: size limit reached during a failed timed split stops and saves', asyn
 });
 
 it('known: a silent earlier track preserves later track numbers', async () => {
-    const h = setup(multi);
+    const h = setup({ ...multi, outputMode: 'single' });
     await h.session.toggleRecording();
     h.recorders[1].emit('right');
     await h.session.toggleRecording();
     expect(h.paths().map(h.audio)).toEqual(['right']);
-    expect(h.paths()[0]).toContain('-track-2-USB2-');
+    expect(h.paths()[0]).toMatch(/-track-2-USB2-.*\.webm$/);
+    expect(h.ports.mergeAudioTracks).not.toHaveBeenCalled();
 });
 
 it('known: unexpected recorder stop finalizes the active segment', async () => {

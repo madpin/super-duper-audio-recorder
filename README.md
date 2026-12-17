@@ -45,7 +45,7 @@ Search for **Super Duper Audio Recorder** to find these commands.
 
 The plugin saves to **Save folder** in your vault. If it’s blank (the default), files go in the vault root. The default **File prefix** is `recording`.
 
-With the default **Single File** output, the filename is `<prefix>-combined-<timestamp>.wav`. Separate files use `<prefix>-<source>-<timestamp>.<format>` when one input is recorded, or `<prefix>-track-<n>-<source>-<timestamp>.<format>` when more than one is. Final filenames use a UTC timestamp taken at save time, for example `2026-12-17T18-33-00-000Z`.
+A single track saves in the chosen format as `<prefix>-<source>-<timestamp>.<format>`. With multi-track enabled, per-track files include `track-<n>-` before the source. When two or more tracks capture audio, **Single file (WAV mix)** saves `<prefix>-combined-<timestamp>.wav`. Final filenames use a UTC timestamp taken at save time, for example `2026-12-17T18-33-00-000Z`.
 
 ## Documentation
 

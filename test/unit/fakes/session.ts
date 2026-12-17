@@ -82,7 +82,7 @@ export function setup(options: Partial<AudioRecorderSettings> = {}, maxSize?: nu
             { deviceId: 'left', label: 'Desk Mic!' }, { deviceId: 'right', label: 'USB #2' },
         ]),
         getAudioStream: vi.fn(acquire),
-        isTypeSupported: vi.fn(() => true),
+        isTypeSupported: vi.fn((_mimeType: string) => true),
         createRecorder: vi.fn(() => {
             const recorder = new FakeRecorder();
             recorders.push(recorder);
@@ -93,6 +93,7 @@ export function setup(options: Partial<AudioRecorderSettings> = {}, maxSize?: nu
             setInterval: (fn: () => void, ms: number) => globalThis.setInterval(fn, ms) as unknown as number,
             clearInterval: (id: number) => globalThis.clearInterval(id),
         },
+        convertAudioToWav: vi.fn(async (_audio: Blob) => new Blob(['converted'], { type: 'audio/wav' })),
         mergeAudioTracks: vi.fn(async (_tracks: RecordedTrack[], _format: string) => new Blob(['mixed'], { type: 'audio/wav' })),
         notice: vi.fn<(message: string) => void>(),
         updateStatus: vi.fn<(status: RecordingStatus) => void>(),

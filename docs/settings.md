@@ -6,7 +6,7 @@ Open **Settings > Super Duper Audio Recorder**. The screenshot shows a demo vaul
 
 ## Recording format
 
-The default is `webm`. The dropdown offers entries from `ogg`, `webm`, `mp3`, `m4a`, `mp4`, and `wav` when the platform’s MediaRecorder reports support for the corresponding `audio/<format>` MIME type. Starting a recording runs a separate codec check. See [file format notes](troubleshooting.md#the-recording-format-doesnt-work) for what happens if that check fails.
+The default is `webm`. The dropdown lists the capture containers supported by MediaRecorder and always offers **wav (converted after recording)**. A single track saves in its capture container unless you select WAV. MP4 audio uses the `.m4a` extension. WAV uses the default capture format and converts the audio after recording.
 
 ## Sample rate
 
@@ -23,8 +23,8 @@ The prefix is free text and defaults to `recording`. Final file names follow the
 | Output | Filename |
 | --- | --- |
 | Combined WAV | `<prefix>-combined-<timestamp>.wav` |
-| Separate output, one input | `<prefix>-<source>-<timestamp>.<format>` |
-| Separate output, more than one input | `<prefix>-track-<n>-<source>-<timestamp>.<format>` |
+| Multi-track off | `<prefix>-<source>-<timestamp>.<format>` |
+| Multi-track on, per-track file | `<prefix>-track-<n>-<source>-<timestamp>.<format>` |
 
 The timestamp is generated at save time in UTC, with colons and the decimal point replaced by hyphens, as in `2026-12-17T18-33-00-000Z`. The source is the device label with non-alphanumeric characters removed. An empty cleaned label falls back to `Device<deviceId>`. If the device can’t be found, the name is `DefaultDevice`. The plugin replaces characters such as slashes with hyphens and adds a numeric suffix if the filename already exists.
 
@@ -32,7 +32,7 @@ The timestamp is generated at save time in UTC, with colons and the decimal poin
 
 The default is **5 minutes**. Enter a positive number of minutes (decimals are allowed) or **0** to turn it off. A timer tick writes one rolling backup per track per segment when there’s new audio to save or a backup is missing. Each update saves all audio captured so far in the segment.
 
-Backups are stored in **Save folder** as `<prefix>-track-<n>-<source>-<segment-start-timestamp>-autosave.<container>`. Numbering starts at 1 even when recording a single track. The timestamp uses the same UTC format as final files, and the extension comes from the actual recording MIME type. A backup can be `.webm` even when the final file is `.wav`.
+Backups are stored in **Save folder** as `<prefix>-track-<n>-<source>-<segment-start-timestamp>-autosave.<container>`. The `track-<n>-` portion appears only when multi-track is on. The timestamp uses the same UTC format as final files, and the extension comes from the actual recording MIME type. A backup can be `.webm` even when the final file is `.wav`.
 
 After a complete final save, the plugin deletes the segment’s autosaves. An incomplete save keeps any remaining autosaves and lists them in a notice. If Obsidian crashes, any remaining autosaves can be used to [recover captured audio](troubleshooting.md#obsidian-crashed-during-a-recording).
 
@@ -48,7 +48,7 @@ Off by default. Turn it on to see `[AudioRecorder Debug]` messages in Obsidian�
 
 Off by default. With multi-track off, the plugin uses the input saved by **Select Audio Input Device**, or the system’s default input if you haven’t picked one. Turn multi-track on to select inputs per track and see the following settings.
 
-![Multi-track enabled with 2 tracks in Single File mode: Track 1 on Built-in Microphone and Track 2 on BlackHole 2ch (Virtual)](images/settings-multitrack.png)
+![Multi-track enabled with 2 tracks in Single file (WAV mix) mode with Track 1 on Built-in Microphone and Track 2 on BlackHole 2ch (Virtual)](images/settings-multitrack.png)
 
 ### Maximum tracks
 
@@ -56,10 +56,10 @@ The default is **2**. The slider accepts whole numbers from **1 to 8** and contr
 
 ### Output mode
 
-- **Single File** (default) decodes and mixes the captured tracks in memory into a stereo WAV. The chosen **Recording format** controls capture. It can differ from the final WAV. If decoding or mixing fails, the plugin tries to save the captured tracks separately using their capture container extensions.
-- **Multiple Files** saves each track that captured audio directly, using its capture container extension. With `wav` selected, the extension can be `.webm` or another extension such as `.m4a` if the platform reports MP4.
+- **Single file (WAV mix)** (default) mixes two or more captured tracks in memory into a stereo WAV. If mixing fails, the plugin saves the tracks separately in their capture containers.
+- **One file per track** saves each captured track separately in its capture container, or converts each track to WAV if you selected `wav`.
 
-The saved output mode also applies with multi-track off, when the dropdown is hidden.
+When only one track captures audio, the plugin follows **Recording format** in either output mode.
 
 ### Audio Source for Track N
 

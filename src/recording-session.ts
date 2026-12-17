@@ -1,5 +1,6 @@
 // Recording lifecycle, segment rotation, autosaves and final saves.
 import { RecordedTrack, RecordingPorts, RecordingStatus } from './ports';
+import { getCaptureMimeType, getContainerExtension, getSupportedFormats, resolveRecordingFormat } from './recording-format';
 import type { AudioRecorderSettings } from './settings';
 
 interface RecordingTrack<File> extends RecordedTrack {
@@ -16,6 +17,7 @@ interface FinalTrack extends RecordedTrack {
 
 interface RecordingSegment<File> {
 	deviceIds: string[];
+	multiTrack: boolean;
 	format: string;
 	mimeType: string | undefined;
 	streams: { deviceId: string; stream: MediaStream }[];
@@ -73,14 +75,9 @@ export class RecordingSession<File extends { path: string }> {
 		if (this.opening) return;
 
 		try {
-			const format = this.settings.recordingFormat;
-			const mimeType = format === 'wav' ? 'audio/webm;codecs=opus' : `audio/${format};codecs=opus`;
-			const supported = this.ports.isTypeSupported(mimeType);
-			if (format !== 'wav' && !supported) {
-				throw new Error(`The format ${mimeType} is not supported in this browser.`);
-			}
-
-			const segment = await this.openRecording(format, supported ? mimeType : undefined);
+			const isSupported = (type: string) => this.ports.isTypeSupported(type);
+			const format = resolveRecordingFormat(this.settings.recordingFormat, getSupportedFormats(isSupported));
+			const segment = await this.openRecording(format, getCaptureMimeType(format, isSupported));
 			if (!segment || this.recording !== segment) return;
 			this.recordingStatus = RecordingStatus.Recording;
 			this.ports.updateStatus(this.recordingStatus);
@@ -94,7 +91,8 @@ export class RecordingSession<File extends { path: string }> {
 
 	private async openRecording(format: string, mimeType: string | undefined, previous?: RecordingSegment<File>) {
 		const timestamp = this.ports.clock.now().toISOString().replace(/[:.]/g, "-");
-		const segment: RecordingSegment<File> = { format, mimeType, deviceIds: [], streams: [], tracks: [], timestamp };
+		const multiTrack = previous?.multiTrack ?? this.settings.enableMultiTrack;
+		const segment: RecordingSegment<File> = { format, mimeType, multiTrack, deviceIds: [], streams: [], tracks: [], timestamp };
 		this.opening = segment;
 		try {
 			segment.deviceIds = previous?.deviceIds ?? await this.getRecordingDeviceIds(segment);
@@ -198,10 +196,10 @@ export class RecordingSession<File extends { path: string }> {
 					const folder = separator === -1 ? '' : file.path.slice(0, separator);
 					file = await vault.createAudioFile(folder, file.path.slice(separator + 1), data);
 				} else {
-					const extension = mimeType.split(';')[0].split('/')[1]?.trim().toLowerCase().replace(/^x-/, '');
+					const extension = getContainerExtension(mimeType);
 					if (!extension) throw new Error('Could not determine the recording container');
-					const sourceName = await this.getAudioSourceName(track.deviceId);
-					const fileName = `${this.settings.filePrefix}-track-${index + 1}-${sourceName}-${segment.timestamp}-autosave.${extension}`;
+					const trackName = await this.getTrackName(track.deviceId, index + 1, segment.multiTrack);
+					const fileName = `${this.settings.filePrefix}-${trackName}-${segment.timestamp}-autosave.${extension}`;
 					file = await vault.createAudioFile(this.settings.saveFolder, fileName, data);
 				}
 				track.autosave = { file, chunkCount };
@@ -290,7 +288,7 @@ export class RecordingSession<File extends { path: string }> {
 		this.pendingSave = this.pendingSave.then(async () => {
 			// A tick may still be creating an autosave when the segment stops.
 			await autosave;
-			const { fileLinks, complete } = await this.saveRecording(await tracks, segment.format).catch(error => {
+			const { fileLinks, complete } = await this.saveRecording(await tracks, segment).catch(error => {
 				this.noticeKeptAutosaves(segment);
 				throw error;
 			});
@@ -357,7 +355,7 @@ export class RecordingSession<File extends { path: string }> {
 	}
 
 	private async getRecordingDeviceIds(segment: RecordingSegment<File>): Promise<string[]> {
-		if (!this.settings.enableMultiTrack) return [this.settings.audioDeviceId];
+		if (!segment.multiTrack) return [this.settings.audioDeviceId];
 
 		const savedIds: string[] = [];
 		for (let number = 1; number <= this.settings.maxTracks; number++) {
@@ -384,12 +382,13 @@ export class RecordingSession<File extends { path: string }> {
 		return selected;
 	}
 
-	private async saveRecording(tracks: FinalTrack[], format: string) {
+	private async saveRecording(tracks: FinalTrack[], { format, multiTrack }: RecordingSegment<File>) {
 		const timestamp = this.ports.clock.now().toISOString().replace(/[:.]/g, "-");
 		const tracksWithAudio = tracks.filter(({ chunks }) => chunks.some(chunk => chunk.size > 0));
 		if (tracksWithAudio.length === 0) return { fileLinks: [], complete: true };
 
-		if (this.settings.outputMode === 'single') {
+		const mix = tracksWithAudio.length > 1 && this.settings.outputMode === 'single';
+		if (mix) {
 			try {
 				const mergedAudio = await this.ports.mergeAudioTracks(tracksWithAudio, format);
 				const fileName = `${this.settings.filePrefix}-combined-${timestamp}.wav`;
@@ -400,18 +399,25 @@ export class RecordingSession<File extends { path: string }> {
 			}
 		}
 
-		const fileLinks = await this.saveTracksSeparately(tracksWithAudio, format, timestamp, tracks.length > 1);
+		const fileLinks = await this.saveTracksSeparately(tracksWithAudio, format, timestamp, multiTrack, format === 'wav' && !mix);
 		return { fileLinks, complete: fileLinks.length === tracksWithAudio.length };
 	}
 
-	private async saveTracksSeparately(tracks: FinalTrack[], format: string, timestamp: string, multiTrack: boolean) {
+	private async saveTracksSeparately(tracks: FinalTrack[], format: string, timestamp: string, multiTrack: boolean, convertToWav: boolean) {
 		const fileLinks: string[] = [];
 		for (const { deviceId, chunks, number, mimeType } of tracks) {
-			const container = mimeType.split(';')[0].trim().toLowerCase().match(/^audio\/(webm|ogg|mp4|wav)$/)?.[1];
-			const extension = container === 'mp4' ? 'm4a' : container ?? (format === 'wav' ? 'webm' : format);
-			const audioBlob = new Blob(chunks, { type: mimeType });
-			const sourceName = await this.getAudioSourceName(deviceId);
-			const trackName = multiTrack ? `track-${number}-${sourceName}` : sourceName;
+			let extension = getContainerExtension(mimeType) ?? (format === 'wav' ? 'webm' : format);
+			let audioBlob = new Blob(chunks, { type: mimeType });
+			if (convertToWav) {
+				try {
+					audioBlob = await this.ports.convertAudioToWav(audioBlob);
+					extension = 'wav';
+				} catch (error) {
+					this.log(`Failed to convert track ${number} to WAV: ${error}`, true);
+					this.ports.notice(`Could not convert recording to WAV. Saving captured audio: ${error.message}`);
+				}
+			}
+			const trackName = await this.getTrackName(deviceId, number, multiTrack);
 			const fileName = `${this.settings.filePrefix}-${trackName}-${timestamp}.${extension}`;
 			const filePath = await this.saveAudioFile(audioBlob, fileName);
 			if (filePath) fileLinks.push(filePath);
@@ -433,6 +439,11 @@ export class RecordingSession<File extends { path: string }> {
 			this.ports.notice(`Error saving recording: ${error.message}`);
 			return null;
 		}
+	}
+
+	private async getTrackName(deviceId: string, number: number, multiTrack: boolean) {
+		const sourceName = await this.getAudioSourceName(deviceId);
+		return multiTrack ? `track-${number}-${sourceName}` : sourceName;
 	}
 
 	private async getAudioSourceName(deviceId: string): Promise<string> {

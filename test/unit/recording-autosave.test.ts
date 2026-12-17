@@ -43,7 +43,7 @@ it('creates fresh checkpoints for the next segment on the same input', async () 
     h.recorders[1].emit('new');
     await tick();
     const checkpoints = h.paths().filter(path => path.includes('autosave'));
-    expect(checkpoints).toEqual(['Notes/Audio/meeting-track-1-DefaultDevice-1970-01-01T00-02-00-000Z-autosave.webm']);
+    expect(checkpoints).toEqual(['Notes/Audio/meeting-DefaultDevice-1970-01-01T00-02-00-000Z-autosave.webm']);
     expect(h.audio(checkpoints[0])).toBe('new');
     await h.session.toggleRecording();
 });
@@ -79,4 +79,15 @@ it('waits for an in-flight checkpoint before cleaning it up at stop', async () =
     await stopping;
     expect(h.store.delete).toHaveBeenCalledOnce();
     expect(h.paths().map(h.audio)).toEqual(['checkpoint and tail']);
+});
+
+it('uses the same source name and MP4 extension on a single-input autosave and final file', async () => {
+    const h = setup({ autoSaveInterval: 1, recordingFormat: 'm4a', audioDeviceId: 'left' });
+    await h.session.toggleRecording();
+    h.recorders[0].mimeType = 'audio/mp4;codecs=mp4a.40.2';
+    h.recorders[0].emit('audio');
+    await tick();
+    expect(h.paths()).toEqual([`Notes/Audio/meeting-DeskMic-${stamp}-autosave.m4a`]);
+    await h.session.toggleRecording();
+    expect(h.paths()).toEqual(['Notes/Audio/meeting-DeskMic-1970-01-01T00-01-00-000Z.m4a']);
 });

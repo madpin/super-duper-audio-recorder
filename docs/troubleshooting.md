@@ -12,7 +12,7 @@ Obsidian may ask for microphone access when you open the input picker or multi-t
 
 ## Long recordings take a lot of memory
 
-**Single File** decodes and mixes audio in memory, so a very long session can run out of memory. Set [Split file duration](settings.md#split-file-duration) to save shorter segments, or choose **Multiple Files** to skip the mix. **Output mode** only shows up while multi-track is on, so turn multi-track on, pick **Multiple Files**, and turn multi-track off again if you only need one input. The choice is kept.
+WAV mixing and conversion decode audio in memory, so a very long session can run out of memory. Set [Split file duration](settings.md#split-file-duration) to save shorter segments. To save tracks directly in their capture container, use a format such as `webm` and choose **One file per track** if multi-track is on.
 
 ## Obsidian crashed during a recording
 
@@ -34,9 +34,7 @@ The plugin is desktop-only and is unavailable in Obsidian on iOS and Android.
 
 ## The recording format doesn’t work
 
-The settings dropdown checks MediaRecorder support for the base MIME type (for example, `audio/webm`). Starting a recording also checks for Opus in the selected container (for example, `audio/webm;codecs=opus`). If that check fails for a non-WAV format, the plugin shows an **Error starting recording** notice. Try another offered format.
-
-For `wav`, the plugin captures WebM/Opus if supported and lets MediaRecorder choose its default MIME type otherwise. **Single File** converts the captured audio to WAV when the mix succeeds. Separate files use their capture container extension. See [Output mode](settings.md#output-mode).
+The dropdown shows the capture containers supported by MediaRecorder. If a saved format is unavailable, the plugin falls back to the default. If WAV conversion fails, the plugin shows a notice and saves the captured audio in its original container.
 
 ## Where do I report a problem?
 

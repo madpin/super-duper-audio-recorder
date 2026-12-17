@@ -28,6 +28,7 @@ export interface RecordingPorts<File extends { path: string }> {
 		modifyBinary(file: File, data: ArrayBuffer): Promise<void>;
 		delete(file: File): Promise<void>;
 	};
+	convertAudioToWav(audio: Blob): Promise<Blob>;
 	mergeAudioTracks(tracks: RecordedTrack[], format: string): Promise<Blob>;
 	notice(message: string): void;
 	updateStatus(status: RecordingStatus): void;
