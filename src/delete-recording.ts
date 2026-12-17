@@ -6,15 +6,64 @@ function isAudioFile(file: TFile): boolean {
 	return audioExtensions.has(file.extension.toLowerCase());
 }
 
-function* embeds(line: string) {
-	for (const match of line.matchAll(/!\[\[([^[\]\n]+)\]\]/g)) {
-		const { path } = parseLinktext(match[1].split('|', 1)[0]);
-		yield { path, from: match.index, to: match.index + match[0].length };
-	}
+function escaped(text: string, index: number) {
+	let start = index;
+	while (text[start - 1] === '\\') start--;
+	return (index - start) % 2 !== 0;
 }
 
-export function audioEmbedAt(line: string, column: number, cache: MetadataCache, notePath: string): TFile | null {
-	for (const { path, from, to } of embeds(line)) {
+function embeds(lines: string[]) {
+	const byLine = lines.map(() => [] as { path: string; from: number; to: number }[]);
+	let fence: string | undefined;
+	let start = 0;
+	for (let line = 0; line <= lines.length; line++) {
+		const text = lines[line] ?? '';
+		const marker = /^[ \t]*(`{3,}|~{3,})(.*)$/.exec(text.replace(/^(?:[ \t]*>[ \t]?)+/, ''));
+		if (fence) {
+			if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) {
+				fence = undefined;
+			}
+			start = line + 1;
+			continue;
+		}
+		const opener = marker ?? /^(?:[ \t]*>[ \t]?)*[ \t]*(?:[-+*]|\d+[.)])[ \t]+(`{3,}|~{3,})(.*)$/.exec(text);
+		if (opener && (opener[1][0] === '~' || !opener[2].includes('`'))) fence = opener[1];
+		if (!fence && text.trim()) continue;
+
+		const block = lines.slice(start, line).join('\n');
+		const tokens = /`+|!\[\[([^[\]\n]+)\]\]/g;
+		const backticks = /`+/g;
+		let row = start;
+		let offset = 0;
+		for (let match = tokens.exec(block); match; match = tokens.exec(block)) {
+			const isEscaped = escaped(block, match.index);
+			if (!match[1]) {
+				const length = match[0].length - Number(isEscaped);
+				if (!length) continue;
+				backticks.lastIndex = tokens.lastIndex;
+				for (let end = backticks.exec(block); end; end = backticks.exec(block)) {
+					if (end[0].length !== length) continue;
+					tokens.lastIndex = backticks.lastIndex;
+					break;
+				}
+				continue;
+			}
+			if (isEscaped) continue;
+			for (let end = block.indexOf('\n', offset); end !== -1 && end < match.index; end = block.indexOf('\n', offset)) {
+				row++;
+				offset = end + 1;
+			}
+			const { path } = parseLinktext(match[1].split(/\\?\|/, 1)[0]);
+			const from = match.index - offset;
+			byLine[row].push({ path, from, to: from + match[0].length });
+		}
+		start = line + 1;
+	}
+	return byLine;
+}
+
+export function audioEmbedAt(text: string | string[], column: number, cache: MetadataCache, notePath: string, row = 0): TFile | null {
+	for (const { path, from, to } of embeds(typeof text === 'string' ? [text] : text)[row] ?? []) {
 		if (from <= column && column < to) {
 			const file = cache.getFirstLinkpathDest(path, notePath);
 			return file && isAudioFile(file) ? file : null;
@@ -30,10 +79,11 @@ export function otherLinkingNotes(links: MetadataCache['resolvedLinks'], filePat
 export function embedChanges(lines: string[], matches: (linkpath: string) => boolean): EditorChange[] {
 	const changes: EditorChange[] = [];
 	let emptyFrom = -1;
+	const byLine = embeds(lines);
 	for (let line = 0; line <= lines.length; line++) {
 		const original = lines[line];
 		let text = original;
-		for (const { path, from, to } of [...embeds(original ?? '')].reverse()) {
+		for (const { path, from, to } of (byLine[line] ?? []).reverse()) {
 			if (matches(path)) text = text.slice(0, from) + text.slice(to);
 		}
 		if (text !== original && !text.trim()) {
@@ -71,24 +121,28 @@ export function registerRecordingMenus(app: App, register: (event: EventRef) => 
 					return;
 				}
 				deleting.add(file);
+				let deleted = false;
 				try {
 					const currentEditor = () => note && info?.file === note && info.editor === editor ? editor : undefined;
 					// Obsidian may stop resolving these paths as soon as the file is trashed.
 					const paths = new Set<string>();
 					const source = currentEditor();
 					if (source && note) {
-						for (const { path } of embeds(source.getValue())) {
+						for (const { path } of embeds(source.getValue().split('\n')).flat()) {
 							if (app.metadataCache.getFirstLinkpathDest(path, note.path) === file) paths.add(path);
 						}
 					}
 					if (await app.fileManager.trashFile(file) === false) throw new Error('The file could not be moved or deleted');
+					deleted = true;
 					const target = currentEditor();
 					if (target && paths.size) {
 						const changes = embedChanges(target.getValue().split('\n'), path => paths.has(path));
 						if (changes.length) target.transaction({ changes });
 					}
 				} catch (error) {
-					new Notice(`Could not finish deleting ${file.name}: ${error.message}`);
+					new Notice(deleted
+						? `Deleted "${file.path}", but could not remove its embeds: ${error.message}`
+						: `Could not delete "${file.path}": ${error.message}`);
 				} finally {
 					deleting.delete(file);
 				}
@@ -98,13 +152,14 @@ export function registerRecordingMenus(app: App, register: (event: EventRef) => 
 
 	register(app.workspace.on('file-menu', (menu, file, source) => {
 		if (source === 'file-explorer-context-menu' && file instanceof TFile && isAudioFile(file)) {
-			addItem(menu, file, app.workspace.getActiveViewOfType(MarkdownView));
+			const recent = app.workspace.getMostRecentLeaf(app.workspace.rootSplit)?.view;
+			addItem(menu, file, recent instanceof MarkdownView ? recent : app.workspace.getActiveViewOfType(MarkdownView));
 		}
 	}));
 	register(app.workspace.on('editor-menu', (menu, editor, info) => {
 		if (!info.file) return;
 		const { line, ch } = editor.getCursor();
-		const file = audioEmbedAt(editor.getLine(line), ch, app.metadataCache, info.file.path);
+		const file = audioEmbedAt(editor.getValue().split('\n'), ch, app.metadataCache, info.file.path, line);
 		if (file) addItem(menu, file, info, editor);
 	}));
 }
@@ -116,7 +171,7 @@ class DeleteRecordingModal extends Modal {
 
 	onOpen() {
 		this.setTitle('Delete recording');
-		this.contentEl.createEl('p', { text: `Delete "${this.file.name}"?` });
+		this.contentEl.createEl('p', { text: `Delete "${this.file.path}"?` });
 		if (this.notes.length) {
 			this.contentEl.createEl('p', { text: 'These notes also link to this recording and will keep their links.' });
 			const list = this.contentEl.createEl('ul');

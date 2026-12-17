@@ -22,6 +22,7 @@ interface RecordingSegment<File> {
 	mimeType: string | undefined;
 	streams: { deviceId: string; stream: MediaStream }[];
 	tracks: RecordingTrack<File>[];
+	outputs: Set<File>;
 	timestamp: string;
 	autosaveErrorShown?: boolean;
 	sizeLimitReached?: boolean;
@@ -51,7 +52,7 @@ export class RecordingSession<File extends { path: string }> {
 	isFileBusy(file: File): boolean {
 		if (this.ports.vault.isCreating(file.path)) return true;
 		const segments = [...this.finishing, this.recording];
-		return segments.some(segment => segment?.tracks.some(track => track.autosave?.file === file));
+		return segments.some(segment => segment && (segment.outputs.has(file) || segment.tracks.some(track => track.autosave?.file === file)));
 	}
 
 	unload() {
@@ -99,7 +100,7 @@ export class RecordingSession<File extends { path: string }> {
 	private async openRecording(format: string, mimeType: string | undefined, previous?: RecordingSegment<File>) {
 		const timestamp = this.ports.clock.now().toISOString().replace(/[:.]/g, "-");
 		const multiTrack = previous?.multiTrack ?? this.settings.enableMultiTrack;
-		const segment: RecordingSegment<File> = { format, mimeType, multiTrack, deviceIds: [], streams: [], tracks: [], timestamp };
+		const segment: RecordingSegment<File> = { format, mimeType, multiTrack, deviceIds: [], streams: [], tracks: [], outputs: new Set(), timestamp };
 		this.opening = segment;
 		try {
 			segment.deviceIds = previous?.deviceIds ?? await this.getRecordingDeviceIds(segment);
@@ -392,7 +393,7 @@ export class RecordingSession<File extends { path: string }> {
 		return selected;
 	}
 
-	private async saveRecording(tracks: FinalTrack[], { format, multiTrack }: RecordingSegment<File>) {
+	private async saveRecording(tracks: FinalTrack[], { format, multiTrack, outputs }: RecordingSegment<File>) {
 		const timestamp = this.ports.clock.now().toISOString().replace(/[:.]/g, "-");
 		const tracksWithAudio = tracks.filter(({ chunks }) => chunks.some(chunk => chunk.size > 0));
 		if (tracksWithAudio.length === 0) return { fileLinks: [], complete: true };
@@ -402,18 +403,18 @@ export class RecordingSession<File extends { path: string }> {
 			try {
 				const mergedAudio = await this.ports.mergeAudioTracks(tracksWithAudio, format);
 				const fileName = `${this.settings.filePrefix}-combined-${timestamp}.wav`;
-				const filePath = await this.saveAudioFile(mergedAudio, fileName);
+				const filePath = await this.saveAudioFile(mergedAudio, fileName, outputs);
 				return { fileLinks: filePath ? [filePath] : [], complete: filePath !== null };
 			} catch (error) {
 				this.log(`Failed to merge tracks: ${error}`, true);
 			}
 		}
 
-		const fileLinks = await this.saveTracksSeparately(tracksWithAudio, format, timestamp, multiTrack, format === 'wav' && !mix);
+		const fileLinks = await this.saveTracksSeparately(tracksWithAudio, format, timestamp, multiTrack, format === 'wav' && !mix, outputs);
 		return { fileLinks, complete: fileLinks.length === tracksWithAudio.length };
 	}
 
-	private async saveTracksSeparately(tracks: FinalTrack[], format: string, timestamp: string, multiTrack: boolean, convertToWav: boolean) {
+	private async saveTracksSeparately(tracks: FinalTrack[], format: string, timestamp: string, multiTrack: boolean, convertToWav: boolean, outputs: Set<File>) {
 		const fileLinks: string[] = [];
 		for (const { deviceId, chunks, number, mimeType } of tracks) {
 			let extension = getContainerExtension(mimeType) ?? (format === 'wav' ? 'webm' : format);
@@ -429,13 +430,13 @@ export class RecordingSession<File extends { path: string }> {
 			}
 			const trackName = await this.getTrackName(deviceId, number, multiTrack);
 			const fileName = `${this.settings.filePrefix}-${trackName}-${timestamp}.${extension}`;
-			const filePath = await this.saveAudioFile(audioBlob, fileName);
+			const filePath = await this.saveAudioFile(audioBlob, fileName, outputs);
 			if (filePath) fileLinks.push(filePath);
 		}
 		return fileLinks;
 	}
 
-	private async saveAudioFile(audioBlob: Blob, fileName: string): Promise<string | null> {
+	private async saveAudioFile(audioBlob: Blob, fileName: string, outputs: Set<File>): Promise<string | null> {
 		if (audioBlob.size === 0) {
 			this.log(`Skipping empty file: ${fileName}`);
 			return null;
@@ -443,7 +444,9 @@ export class RecordingSession<File extends { path: string }> {
 
 		try {
 			const arrayBuffer = await audioBlob.arrayBuffer();
-			return (await this.ports.vault.createAudioFile(this.settings.saveFolder, fileName, arrayBuffer)).path;
+			const file = await this.ports.vault.createAudioFile(this.settings.saveFolder, fileName, arrayBuffer);
+			outputs.add(file);
+			return file.path;
 		} catch (error) {
 			this.log(`Error saving audio file ${fileName}: ${error}`, true);
 			this.ports.notice(`Error saving recording: ${error.message}`);

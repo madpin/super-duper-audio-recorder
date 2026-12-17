@@ -43,3 +43,48 @@ it('keeps surrounding text and deletes consecutive embed-only lines, including t
         { from: { line: 2, ch: 0 }, to: { line: 4, ch: 13 }, text: '' },
     ]);
 });
+
+it('resolves and removes an embed with an escaped alias separator in a table', () => {
+    const file = { extension: 'wav' } as TFile;
+    const resolve = vi.fn(() => file);
+    const cache = { getFirstLinkpathDest: resolve } as unknown as MetadataCache;
+    const line = String.raw`| ![[clip.wav\|alias]] |`;
+    expect(audioEmbedAt(line, 5, cache, 'Session.md')).toBe(file);
+    expect(resolve).toHaveBeenCalledWith('clip.wav', 'Session.md');
+    expect(embedChanges([line], path => path === 'clip.wav')).toEqual([
+        { from: { line: 0, ch: 0 }, to: { line: 0, ch: line.length }, text: '|  |' },
+    ]);
+});
+
+it('removes an embed that occupies the entire note', () => {
+    expect(embedChanges(['![[clip.wav]]'], path => path === 'clip.wav')).toEqual([
+        { from: { line: 0, ch: 0 }, to: { line: 0, ch: 13 }, text: '' },
+    ]);
+});
+
+it.each(['```', '~~~'])('skips inline code and %s fences when finding or removing embeds', fence => {
+    const file = { extension: 'wav' } as TFile;
+    const resolve = vi.fn(() => file);
+    const cache = { getFirstLinkpathDest: resolve } as unknown as MetadataCache;
+    const line = '``before ` ![[clip.wav]]`` ![[clip.wav]]';
+    const lines = [line, fence + 'md', '![[clip.wav]]', fence, '`before', '![[clip.wav]]`'];
+    expect(audioEmbedAt(lines, line.indexOf('clip.wav'), cache, 'Session.md', 0)).toBeNull();
+    expect(audioEmbedAt(lines, line.lastIndexOf('clip.wav'), cache, 'Session.md', 0)).toBe(file);
+    expect(audioEmbedAt(lines, 4, cache, 'Session.md', 2)).toBeNull();
+    expect(audioEmbedAt(lines, 4, cache, 'Session.md', 5)).toBeNull();
+    expect(embedChanges(lines, path => path === 'clip.wav')).toEqual([
+        { from: { line: 0, ch: 0 }, to: { line: 0, ch: line.length }, text: '``before ` ![[clip.wav]]`` ' },
+    ]);
+});
+
+it('preserves fenced code nested in a list and leaves other link syntax alone', () => {
+    const lines = [
+        '- ```md',
+        '  ![[clip.wav]]',
+        '  ```',
+        '![](clip.wav) [[clip.wav]] ![[clip.wav]]',
+    ];
+    expect(embedChanges(lines, path => path === 'clip.wav')).toEqual([
+        { from: { line: 3, ch: 0 }, to: { line: 3, ch: lines[3].length }, text: '![](clip.wav) [[clip.wav]] ' },
+    ]);
+});
