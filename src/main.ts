@@ -2,7 +2,7 @@
 import { App, Modal, Notice, Plugin, Setting, TFile, setIcon } from 'obsidian';
 import { AudioRecorderSettingTab } from './settings-tab';
 import { AudioRecorderSettings, getDefaultSettings } from './settings';
-import { createRecordingPorts, getSelectableAudioInputDevices } from './adapters';
+import { createRecordingPorts, getSelectableAudioInputDevices, getSelectableTrackSources } from './adapters';
 import { registerRecordingMenus } from './delete-recording';
 import { RecordingSession } from './recording-session';
 import { RecordingStatus } from './ports';
@@ -106,17 +106,18 @@ class AudioRecorderPlugin extends Plugin {
 	}
 
 	private async showDeviceSelectionModal() {
-		const devices = await getSelectableAudioInputDevices();
+		const multiTrack = this.settings.enableMultiTrack;
+		const devices = await (multiTrack ? getSelectableTrackSources() : getSelectableAudioInputDevices());
 		if (devices.length === 0) {
 			new Notice('No audio input devices found');
 			return;
 		}
-		new SelectInputDeviceModal(this.app, this, devices).open();
+		new SelectInputDeviceModal(this.app, this, devices, multiTrack).open();
 	}
 }
 
 class SelectInputDeviceModal extends Modal {
-	constructor(app: App, private plugin: AudioRecorderPlugin, private devices: MediaDeviceInfo[]) {
+	constructor(app: App, private plugin: AudioRecorderPlugin, private devices: Pick<MediaDeviceInfo, 'deviceId' | 'label'>[], private multiTrack: boolean) {
 		super(app);
 	}
 
@@ -124,20 +125,35 @@ class SelectInputDeviceModal extends Modal {
 		const { contentEl } = this;
 
 		new Setting(contentEl).setName('Select audio input device').setHeading();
-		const dropdown = contentEl.createEl('select');
-		this.devices.forEach(device => {
-			const option = dropdown.createEl('option');
-			option.value = device.deviceId;
-			option.text = device.label || `Device ${device.deviceId}`;
-			if (device.deviceId === this.plugin.settings.audioDeviceId) {
-				option.selected = true;
+		const settings = this.plugin.settings;
+		const trackPicker = this.multiTrack ? contentEl.createEl('select', { attr: { 'aria-label': 'Track' } }) : null;
+		let trackNumber = 1;
+		if (trackPicker) {
+			for (let i = 1; i <= settings.maxTracks; i++) {
+				trackPicker.createEl('option', { value: String(i), text: `Track ${i}` });
 			}
-		});
+		}
+
+		const dropdown = contentEl.createEl('select', { attr: { 'aria-label': 'Audio source' } });
+		if (this.multiTrack) dropdown.createEl('option', { value: '', text: 'None' });
+		for (const device of this.devices) {
+			dropdown.createEl('option', { value: device.deviceId, text: device.label || `Device ${device.deviceId}` });
+		}
+		const selectSavedSource = () => {
+			const saved = this.multiTrack ? settings.trackAudioSources[trackNumber] : settings.audioDeviceId;
+			if (Array.from(dropdown.options).some(option => option.value === saved)) dropdown.value = saved;
+			else dropdown.selectedIndex = 0;
+		};
+		selectSavedSource();
+		if (trackPicker) trackPicker.onchange = () => {
+			trackNumber = Number(trackPicker.value);
+			selectSavedSource();
+		};
 
 		const button = contentEl.createEl('button', { text: 'Select' });
 		button.onclick = async () => {
-			const selectedDeviceId = dropdown.value;
-			this.plugin.settings.audioDeviceId = selectedDeviceId;
+			if (this.multiTrack) settings.trackAudioSources[trackNumber] = dropdown.value;
+			else settings.audioDeviceId = dropdown.value;
 			await this.plugin.saveSettings();
 			new Notice(`Selected audio device: ${dropdown.selectedOptions[0].text}`);
 			this.close();

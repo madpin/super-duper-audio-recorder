@@ -1,6 +1,12 @@
 # Record system audio
 
-Obsidian can only record from audio inputs, so to capture a call or another app you send its sound to an input that Obsidian can see. Keep your microphone on its own track so you can listen to each side separately.
+Keep your microphone and computer playback on separate tracks so you can listen to each side separately.
+
+## Native capture (experimental)
+
+Enable multi-track recording and select **System audio (experimental)** as a track source. Start recording from the ribbon or command palette in the focused Obsidian window.
+
+Native capture requires a compatible Obsidian desktop installer on recent macOS (14.2 or newer) or Windows. macOS may ask to let Obsidian capture system audio. If capture is unavailable, check the OS audio capture permission or use a virtual input below. Windows capture is untested by us. Feedback is welcome.
 
 ## Route playback to an input
 

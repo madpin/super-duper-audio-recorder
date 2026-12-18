@@ -8,7 +8,7 @@ const { dropdowns } = vi.hoisted(() => ({
     dropdowns: new Map<string, { options: [string, string][]; value?: string }>(),
 }));
 
-vi.mock('../../src/adapters', () => ({ getSelectableAudioInputDevices: async () => [] }));
+vi.mock('../../src/adapters', () => ({ getSelectableTrackSources: async () => [] }));
 vi.mock('obsidian', () => ({
     PluginSettingTab: class {
         containerEl = { empty() {} };

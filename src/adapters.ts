@@ -1,21 +1,28 @@
 // Browser and Obsidian adapters for recording sessions.
 import { App, MarkdownView, normalizePath, Notice, TFile, Vault } from 'obsidian';
+import { SYSTEM_AUDIO_GUIDE, SYSTEM_AUDIO_LABEL, SYSTEM_AUDIO_SOURCE, SYSTEM_AUDIO_UNAVAILABLE } from './ports';
 import type { RecordedTrack, RecordingPorts, RecordingStatus } from './ports';
+import { canCaptureSystemAudio, captureSystemAudio } from './system-audio';
 import { bufferToWave } from './wav-exporter';
 import { WavMixer } from './wav-mixer';
 
 async function getAudioStream(deviceId: string, sampleRate: number): Promise<MediaStream> {
-	return navigator.mediaDevices.getUserMedia({
+	const stream = await navigator.mediaDevices.getUserMedia({
 		audio: {
 			deviceId: deviceId ? { exact: deviceId } : undefined,
 			sampleRate
 		}
 	});
+	if (stream.getAudioTracks()[0]?.readyState !== 'live') {
+		stream.getTracks().forEach(track => track.stop());
+		throw new Error('The selected audio input is unavailable. Check your input device and microphone permission.');
+	}
+	return stream;
 }
 
 export async function getAudioInputDevices(): Promise<MediaDeviceInfo[]> {
 	const devices = await navigator.mediaDevices.enumerateDevices();
-	return devices.filter(device => device.kind === 'audioinput');
+	return devices.filter(device => device.kind === 'audioinput' && device.deviceId !== SYSTEM_AUDIO_SOURCE);
 }
 
 async function probeAudioInputPermission(): Promise<void> {
@@ -34,6 +41,29 @@ export async function getSelectableAudioInputDevices(): Promise<MediaDeviceInfo[
 		devices = await getAudioInputDevices();
 	}
 	return devices.filter(device => device.deviceId);
+}
+
+export async function getSelectableTrackSources(): Promise<Pick<MediaDeviceInfo, 'deviceId' | 'label'>[]> {
+	const system = canCaptureSystemAudio();
+	const devices = await getSelectableAudioInputDevices().catch(error => {
+		if (!system) throw error;
+		return [];
+	});
+	return system ? [...devices, { deviceId: SYSTEM_AUDIO_SOURCE, label: SYSTEM_AUDIO_LABEL }] : devices;
+}
+
+function showNotice(message: string) {
+	if (!message.includes(SYSTEM_AUDIO_UNAVAILABLE)) {
+		new Notice(message);
+		return;
+	}
+	const content = document.createDocumentFragment();
+	const link = document.createElement('a');
+	link.href = SYSTEM_AUDIO_GUIDE;
+	link.textContent = 'System audio guide';
+	link.target = '_blank';
+	content.append(message + ' ', link);
+	new Notice(content, 10000);
 }
 
 function createAudioContext() {
@@ -117,6 +147,7 @@ export function createRecordingPorts(app: App, updateStatus: (status: RecordingS
 	const creating = new Set<string>();
 	return {
 		getAudioStream,
+		captureSystemAudio,
 		getAudioInputDevices,
 		probeAudioInputPermission,
 		isTypeSupported: type => MediaRecorder.isTypeSupported(type),
@@ -136,7 +167,7 @@ export function createRecordingPorts(app: App, updateStatus: (status: RecordingS
 		convertAudioToWav,
 		mergeAudioTracks,
 		updateStatus,
-		notice: message => new Notice(message),
+		notice: showNotice,
 		insertFileLinks: paths => insertFileLinks(app, paths)
 	};
 }

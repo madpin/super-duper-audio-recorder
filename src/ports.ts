@@ -1,4 +1,10 @@
 // Dependencies used by the recording lifecycle.
+// Chromium device IDs are hashes or aliases such as "default".
+export const SYSTEM_AUDIO_SOURCE = 'system-audio';
+export const SYSTEM_AUDIO_LABEL = 'System audio (experimental)';
+export const SYSTEM_AUDIO_UNAVAILABLE = 'System audio unavailable. Check OS audio capture permission or use a virtual input.';
+export const SYSTEM_AUDIO_GUIDE = 'https://github.com/madpin/super-duper-audio-recorder/blob/master/docs/system-audio.md';
+
 export enum RecordingStatus {
 	Idle,
 	Recording,
@@ -14,6 +20,7 @@ export interface RecordedTrack {
 export interface RecordingPorts<File extends { path: string }> {
 	probeAudioInputPermission(): Promise<void>;
 	getAudioInputDevices(): Promise<Pick<MediaDeviceInfo, 'deviceId' | 'label'>[]>;
+	captureSystemAudio(): Promise<MediaStream>;
 	getAudioStream(deviceId: string, sampleRate: number): Promise<MediaStream>;
 	isTypeSupported(mimeType: string): boolean;
 	createRecorder(stream: MediaStream, mimeType?: string): MediaRecorder;
