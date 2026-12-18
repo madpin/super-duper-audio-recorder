@@ -57,6 +57,7 @@ Open **Settings > Super Duper Audio Recorder** to configure the plugin. The scre
 ![Plugin settings showing WebM, 44100 Hz, the demo Recordings folder, and multi-track turned off](docs/images/settings.png)
 
 - [Settings reference](docs/settings.md)
+- [Record system audio](docs/system-audio.md)
 - [Troubleshooting](docs/troubleshooting.md)
 
 ## Development
