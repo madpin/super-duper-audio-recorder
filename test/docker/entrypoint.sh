@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $(id -u) == 0 && $HOST_UID != 0 ]]; then
-    chown "$HOST_UID:$HOST_GID" node_modules .obsidian-cache
+if [[ $(id -u) == 0 && ${HOST_UID:-0} != 0 ]]; then
+    chown "$HOST_UID:${HOST_GID:-$HOST_UID}" node_modules .obsidian-cache
     export HOME
     HOME=$(mktemp -d)
-    chown "$HOST_UID:$HOST_GID" "$HOME"
-    exec setpriv --reuid "$HOST_UID" --regid "$HOST_GID" --clear-groups "$0" "$@"
+    chown "$HOST_UID:${HOST_GID:-$HOST_UID}" "$HOME"
+    exec setpriv --reuid "$HOST_UID" --regid "${HOST_GID:-$HOST_UID}" --clear-groups "$0" "$@"
 fi
 
 # npm ci clears node_modules, so keep the lock on the other volume.

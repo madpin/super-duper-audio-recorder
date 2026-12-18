@@ -13,6 +13,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'esbuild.config.mjs'
+      - 'tsconfig.json'
       - 'manifest.json'
       - 'styles.css'
       - '.github/workflows/screenshots.yml'
