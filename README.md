@@ -1,6 +1,6 @@
 # Super Duper Audio Recorder
 
-Record audio right in Obsidian and play it back from your notes. Version 1.2.0 supports Obsidian desktop and adds experimental recording on iOS and Android.
+Record audio right in Obsidian and play it back from your notes. The plugin supports Obsidian desktop and has experimental recording on iOS and Android.
 
 ## Features
 
