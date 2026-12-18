@@ -5,11 +5,15 @@ on:
     paths:
       - 'src/**'
       - 'scripts/**'
+      - 'test/docker/**'
       - 'test/support/**'
       - 'test/vaults/**'
+      - 'docs/images/*.png'
+      - '.npmrc'
       - 'package.json'
       - 'package-lock.json'
       - 'esbuild.config.mjs'
+      - 'tsconfig.json'
       - 'manifest.json'
       - 'styles.css'
       - '.github/workflows/screenshots.yml'
@@ -24,30 +28,8 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - uses: actions/cache@v6
-        with:
-          path: .obsidian-cache
-          key: obsidian-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/screenshots/index.mjs', 'package-lock.json') }}
-      - name: Install virtual display
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y xvfb herbstluftwm fonts-liberation
       - name: Generate screenshots
-        run: |
-          xvfb-run -a -s '-screen 0 1440x1000x24 +extension GLX -noreset' bash -ec '
-            herbstluftwm &
-            for attempt in {1..50}; do
-              if herbstclient floating on; then break; fi
-              sleep 0.1
-            done
-            herbstclient rule class=Obsidian floating=on
-            npm run screenshots
-          '
+        run: npm run screenshots:docker
       - uses: actions/upload-artifact@v7
         with:
           name: linux-screenshots

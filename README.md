@@ -81,13 +81,17 @@ Use Node.js 20.19 or later on Node 20, Node.js 22.13 or later on Node 22, or Nod
 
 ### Testing
 
-Run `npm test` for the Vitest unit tests. They run without Obsidian. Use `npm run test:watch` to rerun them as files change.
+Run `npm test` for the Vitest unit tests. They are already headless. Use `npm run test:watch` to rerun them as files change.
 
-Run `npm run test:e2e` to build the plugin and test both the desktop UI and mobile emulation in Obsidian. The first run downloads Obsidian 1.15.1 into `.obsidian-cache`. The tests use disposable vaults and synthetic microphones. Mobile emulation runs in desktop Chromium. Use the same Node.js versions as the screenshot tooling below. On headless Linux, run under Xvfb with a window manager as in the e2e workflow.
+Docker is the default way to run the Obsidian e2e tests locally. With Docker running, `npm run test:e2e:docker` builds the plugin and tests Obsidian desktop and mobile emulation without opening windows on your Mac. The tests use disposable vaults and synthetic microphones.
 
 ### Screenshots
 
-Run `npm run screenshots` on macOS to build the plugin and regenerate the six images in `docs/images/` with the demo vault. The screenshot tooling requires Node.js 22.23.4+, 24.22.1+, or 26.12.1+ on those release lines. Commit the macOS images. The separate pull request job uploads Linux screenshots as an artifact only.
+Docker is also the default for screenshots. Run `npm run screenshots:docker` to regenerate the six Linux captures in `docs/images/`, then commit the updated PNGs. CI runs the same command and uploads the captures as an artifact.
+
+Both Docker commands use an amd64 Linux container with Xvfb. They cache dependencies and the Obsidian 1.15.1 download in Docker volumes.
+
+To run on a machine with a display instead, use `npm run test:e2e` or `npm run screenshots`. The screenshot command needs Node.js 22.23.4+, 24.22.1+, or 26.12.1+ on those release lines.
 
 ## License
 

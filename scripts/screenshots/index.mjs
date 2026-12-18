@@ -48,6 +48,9 @@ async function capture(browser, directory, recordedNote) {
                 timeoutMsg: `The status bar did not show "${expectedWordCount}" before capturing ${name}`,
             });
         }
+        // Xvfb can place the pointer over a note heading and reveal its fold control.
+        const height = await browser.execute(() => innerHeight);
+        await browser.action('pointer').move({ x: 1, y: height - 2 }).perform();
         await browser.execute(async () => {
             await document.fonts.ready;
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
