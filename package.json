@@ -1,6 +1,6 @@
 {
   "name": "super-duper-audio-recorder",
-  "version": "1.1.3",
+  "version": "1.2.0",
   "description": "A plugin to record audio directly within Obsidian.",
   "main": "main.js",
   "scripts": {
@@ -14,7 +14,7 @@
     "prescreenshots": "npm run build",
     "screenshots": "node scripts/screenshots/index.mjs",
     "pretest:e2e": "npm run build",
-    "test:e2e": "wdio run ./wdio.conf.mts",
+    "test:e2e": "wdio run ./wdio.conf.mts && wdio run ./test/e2e/mobile.conf.mts",
     "test:coverage": "vitest run --coverage"
   },
   "keywords": [],

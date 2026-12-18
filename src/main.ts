@@ -1,5 +1,5 @@
 // Plugin entry point: wires settings, commands, ribbon and status bar to the recording session.
-import { App, Modal, Notice, Plugin, Setting, TFile, setIcon } from 'obsidian';
+import { App, Modal, Notice, Platform, Plugin, Setting, TFile, setIcon } from 'obsidian';
 import { AudioRecorderSettingTab } from './settings-tab';
 import { AudioRecorderSettings, getDefaultSettings } from './settings';
 import { createRecordingPorts, getSelectableAudioInputDevices, getSelectableTrackSources } from './adapters';
@@ -27,7 +27,10 @@ class AudioRecorderPlugin extends Plugin {
 		const { icon, label } = getRecordingRibbonAppearance(RecordingStatus.Idle);
 		this.ribbonItem = this.addRibbonIcon(icon, label, () => this.session.toggleRecording());
 		this.ribbonItem.addClass('sdar-recording-ribbon');
-		this.statusBarItem = this.addStatusBarItem();
+		if (!Platform.isMobile) this.statusBarItem = this.addStatusBarItem();
+		else this.registerDomEvent(document, 'visibilitychange', () => {
+			if (document.hidden) return this.session.stopWhenHidden();
+		});
 		this.updateRecordingIndicators(RecordingStatus.Idle);
 	}
 
@@ -61,6 +64,7 @@ class AudioRecorderPlugin extends Plugin {
 			name: 'Pause/Resume Recording',
 			callback: () => this.session.togglePauseResume()
 		});
+		if (Platform.isMobile) return;
 		this.addCommand({
 			id: 'select-audio-input-device',
 			name: 'Select Audio Input Device',

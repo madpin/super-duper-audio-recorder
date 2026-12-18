@@ -1,6 +1,6 @@
 // Recording lifecycle, segment rotation, autosaves and final saves.
 import { RecordedTrack, RecordingPorts, RecordingStatus, SYSTEM_AUDIO_SOURCE, SYSTEM_AUDIO_UNAVAILABLE } from './ports';
-import { getCaptureMimeType, getContainerExtension, getSupportedFormats, resolveRecordingFormat } from './recording-format';
+import { getCaptureMimeType, getContainerExtension, getMobileCaptureMimeType, getSupportedFormats, resolveRecordingFormat } from './recording-format';
 import type { AudioRecorderSettings } from './settings';
 
 interface RecordingTrack<File> extends RecordedTrack {
@@ -74,6 +74,26 @@ export class RecordingSession<File extends { path: string }> {
 		}
 	}
 
+	async stopWhenHidden() {
+		if (!this.recording && !this.opening) return;
+		this.ports.notice(this.recording
+			? 'Obsidian moved to the background. Stopping and saving the recording'
+			: 'Recording canceled because Obsidian moved to the background');
+		await this.stopRecording(false);
+	}
+
+	private getCaptureFormat() {
+		const isSupported = (type: string) => this.ports.isTypeSupported(type);
+		if (this.ports.mobilePlatform) {
+			const mimeType = getMobileCaptureMimeType(this.ports.mobilePlatform, isSupported);
+			const format = mimeType && getContainerExtension(mimeType);
+			if (!format) throw new Error('No supported mobile recording format is available. Update Obsidian or your device and try again.');
+			return { format, mimeType };
+		}
+		const format = resolveRecordingFormat(this.settings.recordingFormat, getSupportedFormats(isSupported));
+		return { format, mimeType: getCaptureMimeType(format, isSupported) };
+	}
+
 	private async startRecording() {
 		if (this.unloading) return;
 		if (this.recordingStatus === RecordingStatus.Saving) {
@@ -83,23 +103,26 @@ export class RecordingSession<File extends { path: string }> {
 		if (this.opening) return;
 
 		try {
-			const isSupported = (type: string) => this.ports.isTypeSupported(type);
-			const format = resolveRecordingFormat(this.settings.recordingFormat, getSupportedFormats(isSupported));
-			const segment = await this.openRecording(format, getCaptureMimeType(format, isSupported));
+			const { format, mimeType } = this.getCaptureFormat();
+			const segment = await this.openRecording(format, mimeType);
 			if (!segment || this.recording !== segment) return;
 			this.recordingStatus = RecordingStatus.Recording;
 			this.ports.updateStatus(this.recordingStatus);
 			this.startTimers();
 			this.ports.notice('Recording started');
 		} catch (error) {
-			this.ports.notice(`Error starting recording: ${error.message}`);
+			if (this.ports.mobilePlatform && (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError')) {
+				this.ports.notice('Microphone access was denied. Allow microphone access for Obsidian in your device settings, then try recording again.');
+			} else {
+				this.ports.notice(`Error starting recording: ${error.message}`);
+			}
 			this.log(`Error in startRecording: ${error}`, true);
 		}
 	}
 
 	private async openRecording(format: string, mimeType: string | undefined, previous?: RecordingSegment<File>) {
 		const timestamp = this.ports.clock.now().toISOString().replace(/[:.]/g, "-");
-		const multiTrack = previous?.multiTrack ?? this.settings.enableMultiTrack;
+		const multiTrack = previous?.multiTrack ?? (!this.ports.mobilePlatform && this.settings.enableMultiTrack);
 		const segment: RecordingSegment<File> = { format, mimeType, multiTrack, deviceIds: [], streams: [], tracks: [], outputs: new Set(), timestamp };
 		this.opening = segment;
 		try {
@@ -388,6 +411,7 @@ export class RecordingSession<File extends { path: string }> {
 	}
 
 	private getSavedSourceIds(multiTrack: boolean): string[] {
+		if (this.ports.mobilePlatform) return [''];
 		if (!multiTrack) return [this.settings.audioDeviceId];
 		const savedIds: string[] = [];
 		for (let number = 1; number <= this.settings.maxTracks; number++) {
@@ -492,6 +516,7 @@ export class RecordingSession<File extends { path: string }> {
 	}
 
 	private async getAudioSourceName(deviceId: string): Promise<string> {
+		if (this.ports.mobilePlatform) return 'DefaultDevice';
 		if (deviceId === SYSTEM_AUDIO_SOURCE) return 'SystemAudio';
 		try {
 			const devices = await this.ports.getAudioInputDevices();

@@ -22,7 +22,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: .obsidian-cache
-          key: obsidian-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('wdio.conf.mts', 'package-lock.json') }}
+          key: obsidian-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('wdio.conf.mts', 'test/e2e/mobile.conf.mts', 'package-lock.json') }}
       - name: Install virtual display
         run: |
           sudo apt-get update -q

@@ -18,6 +18,7 @@ export interface RecordedTrack {
 }
 
 export interface RecordingPorts<File extends { path: string }> {
+	mobilePlatform?: 'ios' | 'android';
 	probeAudioInputPermission(): Promise<void>;
 	getAudioInputDevices(): Promise<Pick<MediaDeviceInfo, 'deviceId' | 'label'>[]>;
 	captureSystemAudio(): Promise<MediaStream>;
