@@ -12,7 +12,7 @@
  *   SDAR_SPIKE_TONE                            Path to an audio file that macOS plays with afplay during the probe.
  * To probe a virtual input, name it "Call Audio Feed" or install BlackHole and route playback to it.
  */
-import { execFile } from 'node:child_process';
+import { execFile, type ChildProcess } from 'node:child_process';
 import { browser } from '@wdio/globals';
 
 interface Capturer {
@@ -227,6 +227,7 @@ describe('System audio probe', () => {
         }, Boolean(externalTone));
         const button = await browser.$('#system-audio-probe');
         await button.click();
+        let tone: ChildProcess | undefined;
         try {
             let loopbackClicked = false;
             let toneStarted = false;
@@ -237,7 +238,7 @@ describe('System audio probe', () => {
                 }
                 if (externalTone && !toneStarted && await button.getAttribute('data-play-tone') === 'true') {
                     toneStarted = true;
-                    execFile('/usr/bin/afplay', ['-v', '0.4', externalTone], error => {
+                    tone = execFile('/usr/bin/afplay', ['-v', '0.4', externalTone], error => {
                         if (error) console.error('afplay:', error.message);
                     });
                 }
@@ -247,6 +248,7 @@ describe('System audio probe', () => {
                 timeoutMsg: 'A capture request did not settle. See the partial report.',
             });
         } finally {
+            tone?.kill();
             console.log('SYSTEM AUDIO PROBE', JSON.stringify(JSON.parse(
                 await button.getAttribute('data-report') || '{}',
             ), null, 2));
