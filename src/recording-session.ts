@@ -405,7 +405,10 @@ export class RecordingSession<File extends { path: string }> {
 		const microphoneIds = savedIds.filter(id => id !== SYSTEM_AUDIO_SOURCE);
 		if (!microphoneIds.length) return savedIds;
 		const hasSystem = microphoneIds.length < savedIds.length;
-		let devices = await this.ports.getAudioInputDevices();
+		let devices = await this.ports.getAudioInputDevices().catch((error): Pick<MediaDeviceInfo, 'deviceId' | 'label'>[] => {
+			if (!hasSystem) throw error;
+			return [];
+		});
 		if (this.opening !== segment) return [];
 		const hasSaved = () => microphoneIds.some(id => devices.some(device => device.deviceId === id));
 		if (!hasSaved() || devices.some(device => !device.deviceId || !device.label)) {

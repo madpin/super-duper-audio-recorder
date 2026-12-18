@@ -169,3 +169,16 @@ it('skips an unavailable microphone row and keeps system audio in place', async 
     expect(h.ports.createRecorder.mock.calls[0][0]).toBe(stream);
     expect(h.recorders).toHaveLength(2);
 });
+
+it('records system audio when microphone enumeration fails, but not mic-only', async () => {
+    const h = setup({ enableMultiTrack: true, trackAudioSources: { 1: 'left', 2: SYSTEM_AUDIO_SOURCE } });
+    h.ports.captureSystemAudio = vi.fn().mockResolvedValue(loopback());
+    h.ports.getAudioInputDevices.mockRejectedValue(new Error('Enumeration failed'));
+    await h.session.toggleRecording();
+    expect(h.recorders).toHaveLength(1);
+
+    const mic = setup({ enableMultiTrack: true, trackAudioSources: { 1: 'left' } });
+    mic.ports.getAudioInputDevices.mockRejectedValue(new Error('Enumeration failed'));
+    await mic.session.toggleRecording();
+    expect(mic.ports.notice).toHaveBeenCalledWith('Error starting recording: Enumeration failed');
+});

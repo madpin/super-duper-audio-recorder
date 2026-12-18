@@ -31,7 +31,7 @@ See the [PulseAudio monitor sources FAQ](https://wiki.freedesktop.org/Software/P
 
 1. In Obsidian, open **Settings > Super Duper Audio Recorder** and turn on **Enable multi-track recording**.
 2. Set **Maximum tracks** to 2 and set **Output mode** to **One file per track**.
-3. Set **Audio Source for Track 1** to your microphone, for example **Desk Mic**. Set **Audio Source for Track 2** to the input that carries playback, for example **Call Audio Feed**.
+3. Set **Audio Source for Track 1** to your microphone, for example **Desk Mic**. Set **Audio Source for Track 2** to the input that carries playback, for example **Call Audio Feed**, or **System audio (experimental)** if it is listed.
 4. Record a short test while you speak and play a clip. Stop, then listen to both files before the real call.
 
 If you would rather have one file, choose **Single file (WAV mix)**. It mixes both sides into one WAV file.
