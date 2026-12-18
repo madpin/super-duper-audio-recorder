@@ -75,10 +75,8 @@ export class RecordingSession<File extends { path: string }> {
 	}
 
 	async stopWhenHidden() {
-		if (!this.recording && !this.opening) return;
-		this.ports.notice(this.recording
-			? 'Obsidian moved to the background. Stopping and saving the recording'
-			: 'Recording canceled because Obsidian moved to the background');
+		if (!this.recording) return;
+		this.ports.notice('Obsidian moved to the background. Stopping and saving the recording');
 		await this.stopRecording(false);
 	}
 
@@ -86,8 +84,8 @@ export class RecordingSession<File extends { path: string }> {
 		const isSupported = (type: string) => this.ports.isTypeSupported(type);
 		if (this.ports.mobilePlatform) {
 			const mimeType = getMobileCaptureMimeType(this.ports.mobilePlatform, isSupported);
-			const format = mimeType && getContainerExtension(mimeType);
-			if (!format) throw new Error('No supported mobile recording format is available. Update Obsidian or your device and try again.');
+			// isTypeSupported can be wrong in mobile WebViews. Let the recorder pick its default, and the saved extension follows the real MIME.
+			const format = (mimeType && getContainerExtension(mimeType)) ?? (this.ports.mobilePlatform === 'ios' ? 'm4a' : 'webm');
 			return { format, mimeType };
 		}
 		const format = resolveRecordingFormat(this.settings.recordingFormat, getSupportedFormats(isSupported));

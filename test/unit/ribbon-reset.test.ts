@@ -83,15 +83,10 @@ it('uses one default microphone and saves once on backgrounding without changing
     expect(plugin.settings).toMatchObject(desktopPreferences);
 });
 
-it('tells mobile users how to retry after permission denial or a missing recorder', async () => {
+it('tells mobile users how to retry after permission denial', async () => {
     Platform.isMobile = true;
     vi.stubGlobal('document', new EventTarget());
     const { h, toggle } = await load();
-    h.ports.isTypeSupported.mockReturnValue(false);
-    await toggle();
-    expect(h.ports.notice).toHaveBeenLastCalledWith(expect.stringContaining('No supported mobile recording format'));
-    expect(h.ports.getAudioStream).not.toHaveBeenCalled();
-
     h.ports.isTypeSupported.mockReturnValue(true);
     h.ports.getAudioStream.mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'));
     await toggle();
@@ -134,4 +129,14 @@ it('ignores a ribbon click while saving instead of starting or saving twice', as
     await stopping;
     expect(h.store.createBinary).toHaveBeenCalledTimes(1);
     expect(ribbon.removeClass).toHaveBeenLastCalledWith('sdar-ribbon-saving');
+});
+
+it('lets the mobile recorder pick its default container when no candidate is reported as supported', async () => {
+    Platform.isMobile = true;
+    vi.stubGlobal('document', new EventTarget());
+    const { h, toggle } = await load();
+    h.ports.isTypeSupported.mockReturnValue(false);
+    await toggle();
+    expect(h.ports.notice).toHaveBeenLastCalledWith('Recording started');
+    expect(h.ports.createRecorder).toHaveBeenCalledWith(expect.anything(), undefined);
 });

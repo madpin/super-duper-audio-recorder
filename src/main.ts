@@ -28,9 +28,11 @@ class AudioRecorderPlugin extends Plugin {
 		this.ribbonItem = this.addRibbonIcon(icon, label, () => this.session.toggleRecording());
 		this.ribbonItem.addClass('sdar-recording-ribbon');
 		if (!Platform.isMobile) this.statusBarItem = this.addStatusBarItem();
-		else this.registerDomEvent(document, 'visibilitychange', () => {
-			if (document.hidden) return this.session.stopWhenHidden();
-		});
+		else {
+			this.registerDomEvent(document, 'visibilitychange', () => {
+				if (document.hidden) void this.session.stopWhenHidden();
+			});
+		}
 		this.updateRecordingIndicators(RecordingStatus.Idle);
 	}
 
