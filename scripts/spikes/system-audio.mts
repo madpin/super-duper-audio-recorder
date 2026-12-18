@@ -1,7 +1,7 @@
 /**
  * System audio probe. Launches Obsidian with this plugin through wdio-obsidian-service and reports
  * which renderer and Electron APIs can capture playback audio: getUserMedia on virtual inputs,
- * getDisplayMedia, and desktopCapturer through the remote bridge. Device identifiers are not printed.
+ * getDisplayMedia, and desktopCapturer through the remote bridge. Device IDs are not printed, but device labels are, so review the output before sharing it.
  * It is a manual spike, so the unit and e2e suites do not run it.
  *
  * Run from the repository root after `npm ci` and `npm run build`:
@@ -103,7 +103,7 @@ describe('System audio probe', () => {
                     if (!api?.desktopCapturer) return { desktopCapturer: typeof api?.desktopCapturer };
                     const sources = await api.desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
                     screen ??= sources[0];
-                    return { sourceCount: sources.length, sourceId: sources[0]?.id ?? null };
+                    return { sourceCount: sources.length };
                 };
                 await inspect('electron', () => {
                     const api = window.require('electron');
