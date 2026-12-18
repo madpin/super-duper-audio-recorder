@@ -1,5 +1,5 @@
 import { getSupportedFormats, resolveRecordingFormat } from './recording-format';
-import { App, PluginSettingTab, Setting, TFolder, Vault } from 'obsidian';
+import { App, Platform, PluginSettingTab, Setting, TFolder, Vault } from 'obsidian';
 import AudioRecorderPlugin from './main';
 import { getSelectableTrackSources } from './adapters';
 
@@ -30,20 +30,26 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
             .setName('Super Duper audio recorder')
             .setHeading();
 
-        const supportedFormats = getSupportedFormats(type => MediaRecorder.isTypeSupported(type));
-        new Setting(containerEl)
-            .setName('Recording format')
-            .setDesc('Select the audio recording format.')
-            .addDropdown(dropdown => {
-                supportedFormats.forEach(format => {
-                    dropdown.addOption(format, format === 'wav' ? 'wav (converted after recording)' : format);
+        if (Platform.isMobile) {
+            new Setting(containerEl)
+                .setName('Mobile recording is experimental')
+                .setDesc('Records one track from the default microphone and chooses the format automatically. Keep Obsidian open and the screen awake until the recording saves.');
+        } else {
+            const supportedFormats = getSupportedFormats(type => MediaRecorder.isTypeSupported(type));
+            new Setting(containerEl)
+                .setName('Recording format')
+                .setDesc('Select the audio recording format.')
+                .addDropdown(dropdown => {
+                    supportedFormats.forEach(format => {
+                        dropdown.addOption(format, format === 'wav' ? 'wav (converted after recording)' : format);
+                    });
+                    dropdown.setValue(resolveRecordingFormat(this.plugin.settings.recordingFormat, supportedFormats));
+                    dropdown.onChange(async (value) => {
+                        this.plugin.settings.recordingFormat = value;
+                        await this.plugin.saveSettings();
+                    });
                 });
-                dropdown.setValue(resolveRecordingFormat(this.plugin.settings.recordingFormat, supportedFormats));
-                dropdown.onChange(async (value) => {
-                    this.plugin.settings.recordingFormat = value;
-                    await this.plugin.saveSettings();
-                });
-            });
+        }
 
         new Setting(containerEl)
             .setName('Sample rate')
@@ -135,6 +141,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
                     await this.plugin.saveSettings();
                 }));
 
+        if (Platform.isMobile) return;
 
         new Setting(containerEl)
             .setName('Multi-track recording')

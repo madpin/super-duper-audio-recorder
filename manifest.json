@@ -6,5 +6,5 @@
 	"description": "Records audio directly, with input device and folder configuration, similar to the core one, but better",
 	"author": "Thiago MadPin",
 	"authorUrl": "https://github.com/madpin",
-	"isDesktopOnly": true
+	"isDesktopOnly": false
 }

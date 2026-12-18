@@ -4,6 +4,8 @@ Open **Settings > Super Duper Audio Recorder**. The screenshot shows a demo vaul
 
 ![Plugin settings showing the recording format, sample rate, save folder, file prefix, autosave and split intervals, and the debug and multi-track toggles](images/settings.png)
 
+On iOS and Android, the recording format, multi-track controls, and input picker are hidden. Mobile records one track from the default microphone and picks a supported format automatically. System audio and WAV conversion are desktop-only. The autosave interval still applies while recording in the foreground.
+
 ## Recording format
 
 The default is `webm`. The dropdown lists the capture containers supported by MediaRecorder and always offers **wav (converted after recording)**. A single track saves in its capture container unless you select WAV. MP4 audio uses the `.m4a` extension. WAV uses the default capture format and converts the audio after recording.

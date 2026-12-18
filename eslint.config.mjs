@@ -2,7 +2,7 @@ import tseslint from "@typescript-eslint/eslint-plugin";
 import parser from "@typescript-eslint/parser";
 
 export default [
-  { ignores: ["main.js"] },
+  { ignores: ["main.js", "scripts/spikes/mobile{,.conf}.mts"] },
   {
     files: ["scripts/screenshots/*.mjs"],
     rules: { "no-unused-vars": "error", "no-debugger": "error", "prefer-const": "error" },

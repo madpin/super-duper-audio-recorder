@@ -28,6 +28,14 @@ it('enumerates microphones and requests the chosen device and sample rate', asyn
     ]);
 });
 
+it('reports missing browser capture APIs without trying to open a microphone', async () => {
+    vi.stubGlobal('navigator', {});
+    vi.stubGlobal('MediaRecorder', undefined);
+    const adapter = ports();
+    expect(() => adapter.isTypeSupported('audio/webm')).toThrow('Audio recording is unavailable');
+    await expect(adapter.getAudioStream('', 44100)).rejects.toThrow('Microphone capture is unavailable');
+});
+
 it.each([false, true])('stops every probe track before enumerating again (enumeration fails: %s)', async fails => {
     const hidden = { kind: 'audioinput', deviceId: '', label: '' };
     const mic = { ...hidden, deviceId: 'desk', label: 'Desk mic' };

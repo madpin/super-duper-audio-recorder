@@ -1,6 +1,6 @@
 # Super Duper Audio Recorder
 
-Record audio right in Obsidian and play it back from your notes. This guide covers version 1.1.3 for Obsidian desktop.
+Record audio right in Obsidian and play it back from your notes. The plugin supports Obsidian desktop and has experimental recording on iOS and Android.
 
 ## Features
 
@@ -16,7 +16,7 @@ In Obsidian, open **Settings > Community plugins > Browse**, search for **Super 
 
 ### Manual installation
 
-1. Download `main.js`, `manifest.json`, and `styles.css` from the [1.1.3 GitHub release](https://github.com/madpin/super-duper-audio-recorder/releases/tag/1.1.3). The stylesheet makes the recording indicator red and bold.
+1. Download `main.js`, `manifest.json`, and `styles.css` from the [GitHub releases](https://github.com/madpin/super-duper-audio-recorder/releases). The stylesheet makes the recording indicator red and bold.
 2. Place the three files in `<vault>/.obsidian/plugins/super-duper-audio-recorder/`.
 3. Reload Obsidian and enable **Super Duper Audio Recorder** under **Settings > Community plugins**.
 
@@ -51,6 +51,14 @@ The plugin saves to **Save folder** in your vault. If it’s blank (the default)
 
 A single track saves in the chosen format as `<prefix>-<source>-<timestamp>.<format>`. With multi-track enabled, per-track files include `track-<n>-` before the source. When two or more tracks capture audio, **Single file (WAV mix)** saves `<prefix>-combined-<timestamp>.wav`. Final filenames use a UTC timestamp taken at save time, for example `2026-12-17T18-33-00-000Z`.
 
+### Mobile recording (experimental)
+
+Open a note, run **Start/Stop Recording**, and allow microphone access if prompted. The plugin records one track using the default microphone and picks a format your device supports. Use the same command or the microphone ribbon icon to stop.
+
+Keep Obsidian open and the screen awake until the recording has saved. If you switch apps or lock the screen, the plugin tries to stop and save before the device suspends it. Multi-track and system audio are desktop-only.
+
+If anything goes wrong, please include your OS version and Obsidian version when [reporting the issue](https://github.com/madpin/super-duper-audio-recorder/issues).
+
 ## Documentation
 
 Open **Settings > Super Duper Audio Recorder** to configure the plugin. The screenshot uses a demo save folder called `Recordings`.
@@ -75,7 +83,7 @@ Use Node.js 20.19 or later on Node 20, Node.js 22.13 or later on Node 22, or Nod
 
 Run `npm test` for the Vitest unit tests. They run without Obsidian. Use `npm run test:watch` to rerun them as files change.
 
-Run `npm run test:e2e` to build the plugin and test it in the real Obsidian app. The first run downloads Obsidian 1.15.1 into `.obsidian-cache`. With the download cached, allow about a minute. The tests use a disposable vault and synthetic microphones, so they need no microphone hardware or permissions. Use the same Node.js versions as the screenshot tooling below. On headless Linux, run under Xvfb with a window manager as in the e2e workflow.
+Run `npm run test:e2e` to build the plugin and test both the desktop UI and mobile emulation in Obsidian. The first run downloads Obsidian 1.15.1 into `.obsidian-cache`. The tests use disposable vaults and synthetic microphones. Mobile emulation runs in desktop Chromium. Use the same Node.js versions as the screenshot tooling below. On headless Linux, run under Xvfb with a window manager as in the e2e workflow.
 
 ### Screenshots
 

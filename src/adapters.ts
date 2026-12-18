@@ -1,5 +1,5 @@
 // Browser and Obsidian adapters for recording sessions.
-import { App, MarkdownView, normalizePath, Notice, TFile, Vault } from 'obsidian';
+import { App, MarkdownView, normalizePath, Notice, Platform, TFile, Vault } from 'obsidian';
 import { SYSTEM_AUDIO_GUIDE, SYSTEM_AUDIO_LABEL, SYSTEM_AUDIO_SOURCE, SYSTEM_AUDIO_UNAVAILABLE } from './ports';
 import type { RecordedTrack, RecordingPorts, RecordingStatus } from './ports';
 import { canCaptureSystemAudio, captureSystemAudio } from './system-audio';
@@ -7,6 +7,9 @@ import { bufferToWave } from './wav-exporter';
 import { WavMixer } from './wav-mixer';
 
 async function getAudioStream(deviceId: string, sampleRate: number): Promise<MediaStream> {
+	if (!globalThis.navigator?.mediaDevices?.getUserMedia) {
+		throw new Error('Microphone capture is unavailable in this version of Obsidian. Update Obsidian and try again.');
+	}
 	return navigator.mediaDevices.getUserMedia({
 		audio: {
 			deviceId: deviceId ? { exact: deviceId } : undefined,
@@ -141,11 +144,17 @@ export function createRecordingPorts(app: App, updateStatus: (status: RecordingS
 	const vault = app.vault;
 	const creating = new Set<string>();
 	return {
+		mobilePlatform: Platform.isMobile ? (Platform.isIosApp ? 'ios' : 'android') : undefined,
 		getAudioStream,
 		captureSystemAudio,
 		getAudioInputDevices,
 		probeAudioInputPermission,
-		isTypeSupported: type => MediaRecorder.isTypeSupported(type),
+		isTypeSupported: type => {
+			if (!globalThis.MediaRecorder?.isTypeSupported) {
+				throw new Error('Audio recording is unavailable in this version of Obsidian. Update Obsidian and try again.');
+			}
+			return MediaRecorder.isTypeSupported(type);
+		},
 		createRecorder: (stream, mimeType) => new MediaRecorder(stream, { mimeType }),
 		clock: {
 			now: () => new Date(),

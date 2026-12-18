@@ -22,4 +22,4 @@ export function parseLinktext(linktext: string): { path: string } {
     return { path: linktext.split('#', 1)[0] };
 }
 
-export const Platform = { isDesktopApp: false, isMacOS: false, isWin: false };
+export const Platform = { isDesktopApp: false, isMacOS: false, isWin: false, isMobile: false, isIosApp: false };
