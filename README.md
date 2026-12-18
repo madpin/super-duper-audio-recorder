@@ -7,6 +7,7 @@ Record audio right in Obsidian and play it back from your notes. This guide cove
 - Start and stop from the microphone ribbon icon. Pause and resume from the command palette.
 - Choose your audio input, recording format, sample rate, and vault folder.
 - Capture up to eight tracks and save them as a combined WAV or separate files.
+- Capture computer playback as a track with [experimental system audio](docs/system-audio.md) on macOS and Windows.
 - Keep rolling autosaves and split long sessions into shorter files.
 
 ## Installation
@@ -40,7 +41,7 @@ Search for **Super Duper Audio Recorder** to find these commands.
 | --- | --- |
 | **Start/Stop Recording** (`start-stop-recording`) | Starts or stops recording, just like the ribbon icon. |
 | **Pause/Resume Recording** (`pause-resume-recording`) | Pauses all active tracks or resumes them. While paused, the status bar shows **Recording paused** in red. |
-| **Select Audio Input Device** (`select-audio-input-device`) | Opens the input picker. Choose a device and click **Select** to use it for subsequent recordings with multi-track off. With multi-track on, set the input for each track in the plugin settings. |
+| **Select Audio Input Device** (`select-audio-input-device`) | Opens the input picker. Choose a device and click **Select** to use it for subsequent recordings with multi-track off. With multi-track on, choose a track and its source. |
 
 ![Command palette filtered to “super duper,” showing the start/stop, pause/resume, and input device commands](docs/images/command-palette.png)
 

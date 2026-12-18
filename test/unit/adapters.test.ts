@@ -1,7 +1,8 @@
 // Browser capture, Web Audio mixing and Obsidian editor adapters.
 import type { App, TFile } from 'obsidian';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createRecordingPorts, getSelectableAudioInputDevices } from '../../src/adapters';
+import { createRecordingPorts, getSelectableAudioInputDevices, getSelectableTrackSources } from '../../src/adapters';
+import { SYSTEM_AUDIO_GUIDE, SYSTEM_AUDIO_UNAVAILABLE } from '../../src/ports';
 import { FakeRecorder } from './fakes/session';
 
 afterEach(() => {
@@ -189,4 +190,22 @@ it('converts a single decoded track to WAV with its original channel count', asy
     expect(wav.type).toBe('audio/wav');
     expect(wav.size).toBe(48);
     expect(await wav.slice(0, 4).text()).toBe('RIFF');
+});
+
+it('links the system audio guide from the capture failure notice', () => {
+    const link = {};
+    const content = { append: vi.fn() };
+    vi.stubGlobal('document', { createDocumentFragment: () => content, createElement: () => link });
+    ports().notice(SYSTEM_AUDIO_UNAVAILABLE);
+    expect(content.append).toHaveBeenCalledWith(
+        SYSTEM_AUDIO_UNAVAILABLE + ' ',
+        { href: SYSTEM_AUDIO_GUIDE, textContent: 'System audio guide', target: '_blank' },
+    );
+});
+
+it('reports enumeration errors when system audio is unavailable', async () => {
+    vi.stubGlobal('navigator', { mediaDevices: {
+        enumerateDevices: async () => { throw Error('Enumeration failed'); },
+    } });
+    await expect(getSelectableTrackSources()).rejects.toThrow('Enumeration failed');
 });

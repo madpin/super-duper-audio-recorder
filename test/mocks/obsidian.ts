@@ -21,3 +21,5 @@ export function normalizePath(path: string): string {
 export function parseLinktext(linktext: string): { path: string } {
     return { path: linktext.split('#', 1)[0] };
 }
+
+export const Platform = { isDesktopApp: false, isMacOS: false, isWin: false };

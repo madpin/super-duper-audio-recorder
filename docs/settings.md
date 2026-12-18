@@ -26,7 +26,7 @@ The prefix is free text and defaults to `recording`. Final file names follow the
 | Multi-track off | `<prefix>-<source>-<timestamp>.<format>` |
 | Multi-track on, per-track file | `<prefix>-track-<n>-<source>-<timestamp>.<format>` |
 
-The timestamp is generated at save time in UTC, with colons and the decimal point replaced by hyphens, as in `2026-12-17T18-33-00-000Z`. The source is the device label with non-alphanumeric characters removed. An empty cleaned label falls back to `Device<deviceId>`. If the device can’t be found, the name is `DefaultDevice`. The plugin replaces characters such as slashes with hyphens and adds a numeric suffix if the filename already exists.
+The timestamp is generated at save time in UTC, with colons and the decimal point replaced by hyphens, as in `2026-12-17T18-33-00-000Z`. The source is the device label with non-alphanumeric characters removed, or `SystemAudio` for native playback capture. An empty cleaned label falls back to `Device<deviceId>`. If the device can’t be found, the name is `DefaultDevice`. The plugin replaces characters such as slashes with hyphens and adds a numeric suffix if the filename already exists.
 
 ## Auto-save interval
 
@@ -63,4 +63,4 @@ When only one track captures audio, the plugin follows **Recording format** in e
 
 ### Audio Source for Track N
 
-Scroll below **Output mode** for **Audio Source for Track 1**, **Audio Source for Track 2**, and so on. Each row lists the audio inputs Obsidian can see. An unlabeled input appears as `Audio Device <deviceId>`. No sources are configured by default. Choose at least one available input to start recording. The plugin skips rows without an available saved input. In the screenshot above, Track 1 is the microphone and Track 2 is BlackHole, a virtual input that carries system audio (see [How do I record system audio or another app?](troubleshooting.md#how-do-i-record-system-audio-or-another-app)).
+Scroll below **Output mode** for **Audio Source for Track 1**, **Audio Source for Track 2**, and so on. Each row lists the audio inputs Obsidian can see. An unlabeled input appears as `Audio Device <deviceId>`. No sources are configured by default. Choose at least one available source to start recording. The plugin skips rows without an available saved input. On supported macOS and Windows installations, choose **System audio (experimental)** to [capture playback](system-audio.md). In the screenshot above, Track 1 is the microphone and Track 2 is BlackHole, a virtual input that carries system audio (see [How do I record system audio or another app?](troubleshooting.md#how-do-i-record-system-audio-or-another-app)).

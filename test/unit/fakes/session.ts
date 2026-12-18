@@ -83,7 +83,7 @@ export function setup(options: Partial<AudioRecorderSettings> = {}, maxSize?: nu
         ]),
         getAudioStream: vi.fn(acquire),
         isTypeSupported: vi.fn((_mimeType: string) => true),
-        createRecorder: vi.fn(() => {
+        createRecorder: vi.fn((_stream: MediaStream, _mimeType?: string) => {
             const recorder = new FakeRecorder();
             recorders.push(recorder);
             return recorder as unknown as MediaRecorder;

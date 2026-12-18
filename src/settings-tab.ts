@@ -1,7 +1,7 @@
 import { getSupportedFormats, resolveRecordingFormat } from './recording-format';
 import { App, PluginSettingTab, Setting, TFolder, Vault } from 'obsidian';
 import AudioRecorderPlugin from './main';
-import { getSelectableAudioInputDevices } from './adapters';
+import { getSelectableTrackSources } from './adapters';
 
 export class AudioRecorderSettingTab extends PluginSettingTab {
     plugin: AudioRecorderPlugin;
@@ -178,12 +178,15 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
                         await this.plugin.saveSettings();
                     }));
 
-            const devices = getSelectableAudioInputDevices();
+            const devices = getSelectableTrackSources();
             for (let i = 1; i <= this.plugin.settings.maxTracks; i++) {
+                const label = `Audio Source for Track ${i}`;
                 new Setting(containerEl)
-                    .setName(`Audio Source for Track ${i}`)
+                    .setName(label)
                     .setDesc(`Select the audio input device for track ${i}`)
                     .addDropdown(async (dropdown) => {
+                        dropdown.selectEl.setAttribute('aria-label', label);
+                        dropdown.addOption('', 'None');
                         for (const device of await devices) {
                             dropdown.addOption(device.deviceId, device.label || `Audio Device ${device.deviceId}`);
                         }

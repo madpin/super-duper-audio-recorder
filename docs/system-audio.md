@@ -1,6 +1,12 @@
 # Record system audio
 
-Obsidian can only record from audio inputs, so to capture a call or another app you send its sound to an input that Obsidian can see. Keep your microphone on its own track so you can listen to each side separately.
+Keep your microphone and computer playback on separate tracks so you can listen to each side separately.
+
+## Native capture (experimental)
+
+Enable multi-track recording and select **System audio (experimental)** as a track source. Start recording from the ribbon or command palette in the focused Obsidian window.
+
+Native capture requires a compatible Obsidian desktop installer on recent macOS (14.2 or newer) or Windows. macOS may ask to let Obsidian capture system audio. If capture is unavailable, check the OS audio capture permission or use a virtual input below. Windows capture is untested by us. Feedback is welcome.
 
 ## Route playback to an input
 
@@ -25,7 +31,7 @@ See the [PulseAudio monitor sources FAQ](https://wiki.freedesktop.org/Software/P
 
 1. In Obsidian, open **Settings > Super Duper Audio Recorder** and turn on **Enable multi-track recording**.
 2. Set **Maximum tracks** to 2 and set **Output mode** to **One file per track**.
-3. Set **Audio Source for Track 1** to your microphone, for example **Desk Mic**. Set **Audio Source for Track 2** to the input that carries playback, for example **Call Audio Feed**.
+3. Set **Audio Source for Track 1** to your microphone, for example **Desk Mic**. Set **Audio Source for Track 2** to the input that carries playback, for example **Call Audio Feed**, or **System audio (experimental)** if it is listed.
 4. Record a short test while you speak and play a clip. Stop, then listen to both files before the real call.
 
 If you would rather have one file, choose **Single file (WAV mix)**. It mixes both sides into one WAV file.
