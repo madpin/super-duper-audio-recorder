@@ -104,15 +104,15 @@ export class RecordingSession<File extends { path: string }> {
 		this.opening = segment;
 		try {
 			const savedIds = previous?.deviceIds ?? this.getSavedSourceIds(multiTrack);
-			const systemIndex = multiTrack ? savedIds.indexOf(SYSTEM_AUDIO_SOURCE) : -1;
 			let systemStream: MediaStream | undefined;
-			if (systemIndex !== -1 && !previous) {
+			if (multiTrack && !previous && savedIds.includes(SYSTEM_AUDIO_SOURCE)) {
 				// Display capture needs the activation from the recording command.
 				systemStream = await this.ports.captureSystemAudio();
 				segment.streams.push({ deviceId: SYSTEM_AUDIO_SOURCE, stream: systemStream });
 				if (this.opening !== segment) return;
 			}
 			segment.deviceIds = previous ? savedIds : await this.getRecordingDeviceIds(segment, savedIds);
+			const systemIndex = multiTrack ? segment.deviceIds.indexOf(SYSTEM_AUDIO_SOURCE) : -1;
 			for (const [index, deviceId] of segment.deviceIds.entries()) {
 				if (this.opening !== segment) return;
 				if (systemStream && index === systemIndex) continue;
@@ -399,23 +399,27 @@ export class RecordingSession<File extends { path: string }> {
 
 	private async getRecordingDeviceIds(segment: RecordingSegment<File>, savedIds: string[]): Promise<string[]> {
 		if (!segment.multiTrack) return savedIds;
-		if (!savedIds.length) throw new Error('Select at least one available audio input in the multi-track settings');
+		const noInput = 'Select at least one available audio input in the multi-track settings';
+		if (!savedIds.length) throw new Error(noInput);
 
 		const microphoneIds = savedIds.filter(id => id !== SYSTEM_AUDIO_SOURCE);
 		if (!microphoneIds.length) return savedIds;
+		const hasSystem = microphoneIds.length < savedIds.length;
 		let devices = await this.ports.getAudioInputDevices();
 		if (this.opening !== segment) return [];
-		const hasAll = () => microphoneIds.every(id => devices.some(device => device.deviceId === id));
-		if (!hasAll() || devices.some(device => !device.deviceId || !device.label)) {
+		const hasSaved = () => microphoneIds.some(id => devices.some(device => device.deviceId === id));
+		if (!hasSaved() || devices.some(device => !device.deviceId || !device.label)) {
 			try {
 				await this.ports.probeAudioInputPermission();
 				devices = await this.ports.getAudioInputDevices();
 			} catch (error) {
-				if (!hasAll()) throw error;
+				if (!hasSaved() && !hasSystem) throw error;
 			}
 		}
-		if (!hasAll()) throw new Error('A selected audio input is unavailable. Check your input devices and track settings.');
-		return savedIds;
+		const available = new Set(devices.map(device => device.deviceId));
+		const selected = savedIds.filter(id => id === SYSTEM_AUDIO_SOURCE || available.has(id));
+		if (!selected.length) throw new Error(noInput);
+		return selected;
 	}
 
 	private async saveRecording(tracks: FinalTrack[], { format, multiTrack, outputs }: RecordingSegment<File>) {

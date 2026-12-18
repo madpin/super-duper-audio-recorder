@@ -14,7 +14,7 @@ function ports() { return createRecordingPorts({} as App, vi.fn()); }
 
 it('enumerates microphones and requests the chosen device and sample rate', async () => {
     const mic = { deviceId: 'desk', kind: 'audioinput' };
-    const getUserMedia = vi.fn(async () => ({ getAudioTracks: () => [{ readyState: 'live' }] }));
+    const getUserMedia = vi.fn();
     vi.stubGlobal('navigator', { mediaDevices: {
         enumerateDevices: async () => [mic, { kind: 'audiooutput' }], getUserMedia,
     } });
@@ -190,15 +190,6 @@ it('converts a single decoded track to WAV with its original channel count', asy
     expect(wav.type).toBe('audio/wav');
     expect(wav.size).toBe(48);
     expect(await wav.slice(0, 4).text()).toBe('RIFF');
-});
-
-it('releases a microphone stream that arrives without a live track', async () => {
-    const track = { readyState: 'ended', stop: vi.fn() };
-    vi.stubGlobal('navigator', { mediaDevices: {
-        getUserMedia: async () => ({ getAudioTracks: () => [track], getTracks: () => [track] }),
-    } });
-    await expect(ports().getAudioStream('desk', 48000)).rejects.toThrow('The selected audio input is unavailable');
-    expect(track.stop).toHaveBeenCalledOnce();
 });
 
 it('links the system audio guide from the capture failure notice', () => {

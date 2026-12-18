@@ -120,15 +120,16 @@ it('a second toggle during capture setup cancels the opening and releases a late
     expect(h.ports.updateStatus).not.toHaveBeenCalled();
 });
 
-it('aborts when an explicitly selected input is unavailable', async () => {
-    const h = setup({ ...multi, maxTracks: 4, trackAudioSources: { 1: 'missing', 3: 'right' } });
+it('skips unavailable and unconfigured rows among saved inputs', async () => {
+    const h = setup({ ...multi, maxTracks: 4, trackAudioSources: { 1: 'missing', 3: 'right' }, outputMode: 'single' });
     h.ports.getAudioInputDevices.mockResolvedValueOnce([{ deviceId: 'other', label: 'Other mic' }]);
     await h.session.toggleRecording();
     expect(h.ports.probeAudioInputPermission).toHaveBeenCalledOnce();
-    expect(h.ports.notice).toHaveBeenCalledWith(
-        'Error starting recording: A selected audio input is unavailable. Check your input devices and track settings.');
-    expect(h.ports.getAudioStream).not.toHaveBeenCalled();
-    expect(h.recorders).toHaveLength(0);
+    expect(h.ports.getAudioStream.mock.calls).toEqual([['right', 44100]]);
+    h.recorders[0].emit('audio');
+    await h.session.toggleRecording();
+    expect(h.paths()).toEqual([`Notes/Audio/meeting-track-1-USB2-${stamp}.webm`]);
+    expect(h.ports.mergeAudioTracks).not.toHaveBeenCalled();
 });
 
 it('reports microphone permission denial before starting any track', async () => {
@@ -142,7 +143,7 @@ it('reports microphone permission denial before starting any track', async () =>
 });
 
 it('keeps a matching saved input when the permission probe fails', async () => {
-    const h = setup({ ...multi, trackAudioSources: { 1: 'left' } });
+    const h = setup(multi);
     h.ports.getAudioInputDevices.mockResolvedValueOnce([{ deviceId: 'left', label: 'Left' }, { deviceId: 'x', label: '' }]);
     h.ports.probeAudioInputPermission.mockRejectedValueOnce(new DOMException('Permission denied', 'NotAllowedError'));
     await h.session.toggleRecording();

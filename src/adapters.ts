@@ -7,17 +7,12 @@ import { bufferToWave } from './wav-exporter';
 import { WavMixer } from './wav-mixer';
 
 async function getAudioStream(deviceId: string, sampleRate: number): Promise<MediaStream> {
-	const stream = await navigator.mediaDevices.getUserMedia({
+	return navigator.mediaDevices.getUserMedia({
 		audio: {
 			deviceId: deviceId ? { exact: deviceId } : undefined,
 			sampleRate
 		}
 	});
-	if (stream.getAudioTracks()[0]?.readyState !== 'live') {
-		stream.getTracks().forEach(track => track.stop());
-		throw new Error('The selected audio input is unavailable. Check your input device and microphone permission.');
-	}
-	return stream;
 }
 
 export async function getAudioInputDevices(): Promise<MediaDeviceInfo[]> {

@@ -157,3 +157,15 @@ it('preserves track order, clones loopback at a split, and saves when it ends', 
         .toEqual([['meeting-track-1-DeskMic', 'mic'], ['meeting-track-2-SystemAudio', 'system']]);
     expect(h.ports.notice).toHaveBeenCalledWith('Recording stopped because an audio input ended. Saving captured audio');
 });
+
+it('skips an unavailable microphone row and keeps system audio in place', async () => {
+    const h = setup({ enableMultiTrack: true, maxTracks: 3,
+        trackAudioSources: { 1: 'missing', 2: SYSTEM_AUDIO_SOURCE, 3: 'left' } });
+    const stream = loopback();
+    h.ports.captureSystemAudio = vi.fn().mockResolvedValue(stream);
+    await h.session.toggleRecording();
+    expect(h.ports.getAudioStream).toHaveBeenCalledOnce();
+    expect(h.ports.getAudioStream.mock.calls[0][0]).toBe('left');
+    expect(h.ports.createRecorder.mock.calls[0][0]).toBe(stream);
+    expect(h.recorders).toHaveLength(2);
+});
